@@ -766,6 +766,10 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
   const [mTech, mOffen] = sql("SELECT p.name || '|' || count(w.id) FILTER (WHERE w.status <> 'erledigt') FROM person p JOIN techniker t ON t.id = p.techniker_id LEFT JOIN wartungsauftrag w ON w.techniker_id = t.id WHERE p.name = 'Markus Weber' GROUP BY p.name").split('|');
   pruefe('Mitarbeiter: offene Aufträge je Techniker stimmen mit SQL', (await p.textContent(`.mitarbeiter-tabelle tr:has-text("${mTech}") .mitarbeiter-offen`)).trim() === mOffen);
   await waehle(p, 'mitarbeiter-rolle', '');
+  pruefe('Mitarbeiter: Schicht heute in der Teamliste', (await p.$$eval('.mitarbeiter-heute', (z) => z.filter((x) => /^Heute/.test(x.textContent)).length)) === Number(sql('SELECT count(*) FROM person WHERE techniker_id IS NOT NULL')));
+  pruefe('Mitarbeiter: Reiter „Team“ aktiv, Schichtplan nicht unter der Teamliste', (await p.getAttribute('.mitarbeiter-reiter [data-bereich="team"]', 'aria-current')) === 'page' && (await p.$('.schichtplan')) === null);
+  await p.click('.mitarbeiter-reiter [data-bereich="schichtplan"]'); await p.waitForSelector('.schichtplan-tabelle');
+  pruefe('Mitarbeiter: Reiter „Schichtplan“ öffnet den Plan ohne Teamliste', p.url().endsWith('/mitarbeiter?bereich=schichtplan') && (await p.$('.mitarbeiter-tabelle')) === null);
   pruefe('Mitarbeiter: Schichtplan des eigenen Werks (4 Techniker)', (await p.$$eval('.schichtplan-tabelle tbody tr', (z) => z.length)) === 4
     && (await p.textContent('#schichtplan-werk')).includes('Hamburg'));
   const spWoche = (versatz) => Number(sql(`SELECT count(*) FROM schichtplan sp JOIN techniker t ON t.id = sp.techniker_id JOIN standort st ON st.id = t.standort_id
@@ -774,7 +778,7 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
   pruefe('Mitarbeiter: Schichtplan diese Woche = Datenbank', (await spZellen()) === spWoche(0), `${await spZellen()} / ${spWoche(0)}`);
   await p.click('.schichtplan-woche [data-woche="1"]');
   pruefe('Mitarbeiter: Schichtplan nächste Woche = Datenbank', (await spZellen()) === spWoche(7), `${await spZellen()} / ${spWoche(7)}`);
-  pruefe('Mitarbeiter: Schicht heute in der Teamliste', (await p.$$eval('.mitarbeiter-heute', (z) => z.filter((x) => /^Heute/.test(x.textContent)).length)) === Number(sql('SELECT count(*) FROM person WHERE techniker_id IS NOT NULL')));
+  await p.click('.mitarbeiter-reiter [data-bereich="team"]'); await p.waitForSelector('.chat');
   await p.fill('.chat input[type=search]', 'Claudia Richter'); await p.click('.chat-treffer button >> nth=0'); await p.waitForSelector('.chat-eingabe');
   await p.fill('.chat-eingabe textarea', 'Hallo Claudia, Test aus der Mitarbeiter-Seite'); await p.keyboard.press('Enter'); await p.waitForTimeout(1200);
   const claudia = sql("SELECT id FROM person WHERE name = 'Claudia Richter'");

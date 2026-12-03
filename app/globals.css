@@ -1918,6 +1918,19 @@ body > .seiten-einstieg { flex: 1; display: flex; flex-direction: column; }
 @media (pointer: coarse) { .sprach-schalter button { min-height: 34px; padding-inline: 12px; } }
 .sprach-schalter button[aria-pressed="true"] { background: var(--karte-solid); color: var(--text); box-shadow: 0 1px 4px rgba(0, 0, 0, .12), 0 0 0 .5px rgba(0, 0, 0, .04); }
 :root[data-theme="dark"] .sprach-schalter button[aria-pressed="true"] { background: rgba(255, 255, 255, .2); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .15); }
+/* Reiter „Team | Schichtplan“ im Kopf der Mitarbeiter-Seite: Segment-Schalter aus Links, etwas größer */
+.mitarbeiter-reiter { margin-top: 14px; }
+.mitarbeiter-reiter a {
+    display: inline-flex; align-items: center; gap: 6px;
+    color: var(--text-leise); text-decoration: none;
+    font-size: .875rem; font-weight: 600;
+    padding: 6px 16px; border-radius: 999px; min-height: 34px;
+    transition: background-color var(--uebergang), color var(--uebergang);
+}
+.mitarbeiter-reiter a:hover { color: var(--text); }
+.mitarbeiter-reiter a.aktiv { background: var(--karte-solid); color: var(--text); box-shadow: 0 1px 4px rgba(0, 0, 0, .12), 0 0 0 .5px rgba(0, 0, 0, .04); }
+.mitarbeiter-reiter a.aktiv .bi { color: var(--akzent); }
+:root[data-theme="dark"] .mitarbeiter-reiter a.aktiv { background: rgba(255, 255, 255, .2); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .15); }
 
 /* =====================================================================
  * 6. Statistik mit Zoom (app/statistik/StatistikExplorer.js)

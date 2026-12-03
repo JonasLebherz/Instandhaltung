@@ -50,7 +50,7 @@ export default function Schichtplan({ techniker, startWerk }) {
     .format(new Date(`${datum}T00:00:00Z`));
 
   return (
-    <section className="karte schichtplan mt-4" style={{ '--i': 5 }} aria-labelledby="schichtplan-titel">
+    <section className="karte schichtplan" style={{ '--i': 0 }} aria-labelledby="schichtplan-titel">
       <div className="karte-kopf">
         <h2 className="abschnitt-titel" id="schichtplan-titel">{t('Schichtplan')}</h2>
         <div className="schichtplan-werkzeug">

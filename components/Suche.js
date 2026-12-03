@@ -25,6 +25,7 @@ const SEITEN = [
   { titel: T('Wartungsplan'), href: '/wartung', symbol: 'bi-calendar-check' },
   { titel: T('Lager'), href: '/lager', symbol: 'bi-box-seam' },
   { titel: T('Mitarbeiter'), href: '/mitarbeiter', symbol: 'bi-people' },
+  { titel: T('Schichtplan'), href: '/mitarbeiter?bereich=schichtplan', symbol: 'bi-calendar-week' },
   { titel: T('Statistik'), href: '/statistik', symbol: 'bi-bar-chart' },
   { titel: T('Datenbasis'), href: '/datenbasis', symbol: 'bi-database' },
   { titel: T('Prozessmodelle'), href: '/prozess', symbol: 'bi-diagram-3' },

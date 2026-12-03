@@ -6,8 +6,9 @@
  *    Instandhaltung offene und erledigte Aufträge (12 Monate) sowie MTTR ihres Technikers.
  *  - Rechts der Chat (Chat.js) der gewählten Person (Konto → Person). Ungelesene Nachrichten zeigt die
  *    Seitenleiste als rote Zahl bei „Mitarbeiter“.
- *  - Darunter der Schichtplan eines Werks (Schichtplan.js): diese und nächste Woche, je Techniker
- *    Früh-, Spät- oder Nachtschicht bzw. frei (Tabelle schichtplan).
+ *  - Umschalter oben „Team | Schichtplan“ (Adresse ?bereich=schichtplan): Der Schichtplan eines Werks
+ *    (Schichtplan.js) steht auf einem eigenen Reiter – unter der langen Teamliste war er kaum zu finden.
+ *    Diese und nächste Woche, je Techniker Früh-, Spät- oder Nachtschicht bzw. frei (Tabelle schichtplan).
  * Beachtet die Ansicht aus dem Konto (nur ein Land bzw. Werk). Eine Abfrage.
  */
 import { sql } from '@/lib/db';
@@ -15,6 +16,7 @@ import { benutzerPflicht } from '@/lib/auth';
 import { uebersetzer, seitentitel } from '@/lib/sprache/server';
 import { ansichtAusCookie, ansichtBedingung } from '@/lib/ansicht';
 import { personAusCookie } from '@/lib/person';
+import Link from 'next/link';
 import Kennzahl from '@/components/Kennzahl';
 import MitarbeiterBereich from './MitarbeiterBereich';
 import Schichtplan from './Schichtplan';
@@ -24,7 +26,10 @@ export const generateMetadata = () => seitentitel('Mitarbeiter');
 
 export default async function MitarbeiterSeite({ searchParams }) {
   // ?suche= (z. B. aus der Suche Strg+K) füllt das Suchfeld der Teamliste vor
-  const startSuche = String((await searchParams)?.suche ?? '').slice(0, 100);
+  const adresse = (await searchParams) ?? {};
+  const startSuche = String(adresse.suche ?? '').slice(0, 100);
+  // Reiter: Team (Standard) oder Schichtplan
+  const bereich = adresse.bereich === 'schichtplan' ? 'schichtplan' : 'team';
   await benutzerPflicht();
   const t = await uebersetzer();
   const ansicht = await ansichtAusCookie();
@@ -62,27 +67,41 @@ export default async function MitarbeiterSeite({ searchParams }) {
     <>
       <div className="seitenkopf">
         <h1>{t('Mitarbeiter')}</h1>
+        {/* Reiter als Links: die Adresse merkt sich den Bereich (auch für die Suche Strg+K) */}
+        <nav className="sprach-schalter mitarbeiter-reiter" aria-label={t('Bereich')}>
+          {[['team', t('Team'), 'bi-people', '/mitarbeiter'], ['schichtplan', t('Schichtplan'), 'bi-calendar-week', '/mitarbeiter?bereich=schichtplan']]
+            .map(([wert, text, symbol, href]) => (
+              <Link key={wert} href={href} prefetch={false} data-bereich={wert} className={bereich === wert ? 'aktiv' : ''}
+                    aria-current={bereich === wert ? 'page' : undefined}>
+                <i className={`bi ${symbol}`} aria-hidden="true" /> {text}
+              </Link>
+            ))}
+        </nav>
       </div>
 
-      <div className="row g-4 mb-2">
-        <div className="col-6 col-lg-3">
-          <Kennzahl titel={t('Personen')} wert={personen.length} zusatz={t('im Team')} symbol="bi-people" i={0} />
-        </div>
-        <div className="col-6 col-lg-3">
-          <Kennzahl titel={t('Instandhaltung|Rolle')} wert={techniker.length} zusatz={t('Techniker')} symbol="bi-wrench-adjustable" i={1} />
-        </div>
-        <div className="col-6 col-lg-3">
-          <Kennzahl titel={t('Offene Aufträge')} wert={techniker.length ? offen / techniker.length : 0} nachkomma={1}
-                    zusatz={t('je Techniker im Schnitt')} symbol="bi-clipboard-check" i={2} />
-        </div>
-        <div className="col-6 col-lg-3">
-          <Kennzahl titel={t('Erledigt')} wert={erledigt} zusatz={t('Aufträge in 12 Monaten')} symbol="bi-check2-circle" i={3} />
-        </div>
-      </div>
+      {bereich === 'schichtplan' ? (
+        <Schichtplan techniker={techniker} startWerk={personen.find((p) => p.id === person?.id)?.standort_id ?? techniker[0]?.standort_id ?? null} />
+      ) : (
+        <>
+          <div className="row g-4 mb-2">
+            <div className="col-6 col-lg-3">
+              <Kennzahl titel={t('Personen')} wert={personen.length} zusatz={t('im Team')} symbol="bi-people" i={0} />
+            </div>
+            <div className="col-6 col-lg-3">
+              <Kennzahl titel={t('Instandhaltung|Rolle')} wert={techniker.length} zusatz={t('Techniker')} symbol="bi-wrench-adjustable" i={1} />
+            </div>
+            <div className="col-6 col-lg-3">
+              <Kennzahl titel={t('Offene Aufträge')} wert={techniker.length ? offen / techniker.length : 0} nachkomma={1}
+                        zusatz={t('je Techniker im Schnitt')} symbol="bi-clipboard-check" i={2} />
+            </div>
+            <div className="col-6 col-lg-3">
+              <Kennzahl titel={t('Erledigt')} wert={erledigt} zusatz={t('Aufträge in 12 Monaten')} symbol="bi-check2-circle" i={3} />
+            </div>
+          </div>
 
-      <MitarbeiterBereich key={startSuche} startSuche={startSuche} personen={personen} ich={person ? { id: person.id, name: person.name } : null} />
-
-      <Schichtplan techniker={techniker} startWerk={personen.find((p) => p.id === person?.id)?.standort_id ?? techniker[0]?.standort_id ?? null} />
+          <MitarbeiterBereich key={startSuche} startSuche={startSuche} personen={personen} ich={person ? { id: person.id, name: person.name } : null} />
+        </>
+      )}
     </>
   );
 }
