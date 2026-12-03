@@ -1192,6 +1192,27 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
   pruefe('Melden: ohne Symbol-Kachel, Schritte als Balken mit Nummer', (await p.$('.melde-symbol')) === null
     && (await p.textContent('.melde-schritte li:first-child .schritt-nr')).trim() === '01' && (await p.$('.melde-schritte .bi-check-lg')) === null);
 
+  // 27. Automatische Aufträge (simulation_takt, Migration 008): drei Tage vorausrechnen, danach zurückrollen
+  const team = "(SELECT md5(string_agg(w.id || w.status::text || coalesce(w.techniker_id, 0) || coalesce(w.ende_zeit::text, ''), ',' ORDER BY w.id)) FROM wartungsauftrag w JOIN stoermeldung s ON s.id = w.stoermeldung_id WHERE NOT s.simuliert)";
+  const tagBerlin = "(zeitpunkt AT TIME ZONE 'Europe/Berlin')::date";
+  const sim = sql(`BEGIN; SELECT ${team}; SELECT simulation_takt(now() + interval '3 days'); SELECT ${team};
+    SELECT string_agg(c::text, ',' ORDER BY d) FROM (SELECT ${tagBerlin} AS d, count(*) AS c FROM stoermeldung
+      WHERE ${tagBerlin} IN ((now() AT TIME ZONE 'Europe/Berlin')::date + 1, (now() AT TIME ZONE 'Europe/Berlin')::date + 2) GROUP BY 1) x;
+    SELECT count(*) FILTER (WHERE w.status = 'erledigt' AND (w.start_zeit IS NULL OR w.ende_zeit IS NULL OR w.massnahme IS NULL OR w.ende_zeit < w.start_zeit))
+         + count(*) FILTER (WHERE w.status <> 'gemeldet' AND w.techniker_id IS NULL) + count(*) FILTER (WHERE st.kuerzel = 'BER')
+         + count(*) FILTER (WHERE w.techniker_id IS NOT NULL AND (SELECT t.standort_id FROM techniker t WHERE t.id = w.techniker_id) <> st.id)
+      FROM stoermeldung s JOIN wartungsauftrag w ON w.stoermeldung_id = s.id JOIN maschine m ON m.id = s.maschine_id
+      JOIN gebaeude g ON g.id = m.gebaeude_id JOIN standort st ON st.id = g.standort_id WHERE s.simuliert;
+    SELECT count(*) FROM wartungsauftrag w JOIN stoermeldung s ON s.id = w.stoermeldung_id WHERE s.simuliert AND w.status = 'erledigt';
+    SELECT simulation_takt(now() + interval '3 days'); ROLLBACK;`).split('\n');
+  const [, teamVor, takt1, teamNach, tage, unstimmig, erledigtSim, takt2] = sim;
+  pruefe('Automatische Aufträge: 9 Meldungen an jedem vollen Tag', tage === '9,9', tage);
+  pruefe('Automatische Aufträge: bis zum Abschluss bearbeitet (Techniker des Werks, Zeiten, Maßnahme), nie Berlin',
+    JSON.parse(takt1).neu >= 18 && unstimmig === '0' && Number(erledigtSim) >= 9, `${takt1} / ${unstimmig} / ${erledigtSim}`);
+  pruefe('Automatische Aufträge: Eingaben des Teams unverändert, zweiter Lauf legt nichts doppelt an',
+    teamVor === teamNach && JSON.parse(takt2).neu === 0, takt2);
+  pruefe('Automatische Aufträge: Test hat nichts hinterlassen', sql('SELECT count(*) FROM stoermeldung WHERE simuliert') === '0');
+
   pruefe('Keine JavaScript-Fehler in der Konsole', konsole.length === 0, konsole.slice(0, 3).join(' | '));
   console.log('\nERGEBNIS:', fehler.length === 0 ? 'alles OK' : `${fehler.length} Fehler: ${fehler.join(', ')}`);
   await b.close();
