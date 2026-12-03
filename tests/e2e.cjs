@@ -348,7 +348,7 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
 
   // 15c. Datenbasis: Tabellen, Beziehungen, Vorschau, Verbindungen
   await p.goto(BASE + '/datenbasis'); await p.waitForTimeout(2000);
-  pruefe('Datenbasis: 17 Tabellen als Stationen im Netzplan', (await p.$$eval('.netz-station', (z) => z.length)) === 17);
+  pruefe('Datenbasis: 18 Tabellen als Stationen im Netzplan', (await p.$$eval('.netz-station', (z) => z.length)) === 18);
   pruefe('Datenbasis: eine Strecke je Fremdschlüssel', (await p.$$eval('.netz-strecke', (z) => z.length)) === 27, await p.$$eval('.netz-strecke', (z) => z.length));
   pruefe('Datenbasis: 5 Views', (await p.$$eval('.netz-liste:not(.netz-werte) button', (z) => z.length)) === 5);
   pruefe('Datenbasis: Verbindung zur Datenbank geprüft', (await p.textContent('.sys-station[data-dienst="db"]')).includes('verbunden'));
@@ -372,8 +372,8 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
   await p.goto(BASE + '/prozess'); await p.waitForSelector('.pm-buehne svg'); await p.waitForTimeout(500);
   pruefe('Prozessmodelle: Eintrag in der Seitenleiste (aktiv)', (await p.$('.leiste-link.aktiv[href="/prozess"]')) !== null);
   const pmAnzahl = async (art) => (await p.$$(`[data-knoten].pm-${art}`)).length;
-  pruefe('Prozessmodelle: EPK mit 15 Funktionen, 20 Ereignissen, 9 XOR-Konnektoren (Meldeweg Webseite oder QR-Code)',
-    (await pmAnzahl('funktion')) === 15 && (await pmAnzahl('ereignis')) === 20 && (await pmAnzahl('xor')) === 9
+  pruefe('Prozessmodelle: EPK mit 16 Funktionen, 21 Ereignissen, 9 XOR-Konnektoren (Meldeweg Webseite oder QR-Code)',
+    (await pmAnzahl('funktion')) === 16 && (await pmAnzahl('ereignis')) === 21 && (await pmAnzahl('xor')) === 9
     && (await p.$('[data-knoten="F1q"]')) !== null, await pmAnzahl('funktion'));
   await p.click('.pm-weiter'); await p.waitForTimeout(300);
   pruefe('Prozessmodelle: Start wählt das Startereignis (Rolle Produktion)', (await p.textContent('.pm-detail h3')) === 'Störung bemerkt am Arbeitsplatz'
@@ -472,10 +472,11 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
   pruefe('Prozessmodelle: Weiter spielt die nächste Szene ab', (await p.getAttribute('.ab-szene', 'data-szene')) === 'erfassen'
     && (await p.getAttribute('.ab-abspielen', 'aria-pressed')) === 'true' && (await p.textContent('.ab-zaehler')).includes('Szene 2 von 14'));
   await p.click('.ab-segment >> nth=5'); await p.waitForTimeout(300);
-  pruefe('Prozessmodelle: Szene „Techniker vorschlagen“ mit Schichtplan (EPK F4, BPMN T4v)', (await p.getAttribute('.ab-szene', 'data-szene')) === 'vorschlagen'
+  pruefe('Prozessmodelle: Szene „Techniker vorschlagen“ mit Schichtplan (EPK F4, E5v)', (await p.getAttribute('.ab-szene', 'data-szene')) === 'vorschlagen'
     && (await p.textContent('.ab-szene')).includes('Schichtplan') && (await p.textContent('.ab-detail')).includes('schichtplan')
-    && (await p.$('.ab-element[data-element="T4v"]')) !== null);
-  await p.click('.ab-mini-schalter [data-mini="bpmn"]');
+    && (await p.$('.ab-element[data-element="F4"]')) !== null && (await p.$('.ab-element[data-element="E5v"]')) !== null);
+  await p.click('.ab-mini-schalter [data-mini="bpmn"]'); await p.waitForTimeout(200);
+  pruefe('Prozessmodelle: Szene „Techniker vorschlagen“ in BPMN = Service-Aufgabe T4v', (await p.$('.ab-element[data-element="T4v"]')) !== null);
   await p.click('.ab-segment >> nth=10'); await p.click('.ab-element[data-element="T10"]'); await p.waitForTimeout(300);
   pruefe('Prozessmodelle: Klick auf ein Element springt in der Szene dorthin', (await p.getAttribute('.ab-element.aktiv', 'data-element')) === 'T10'
     && (await p.textContent('.ab-detail')).includes('lagerbestand'));
@@ -655,7 +656,7 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
   await p.click('.rollen-filter button:has-text("Instandhaltung")');
   pruefe('Person: Filter Rolle Instandhaltung → 76', (await p.$$eval('.person-knopf', (z) => z.length)) === 76);
   await p.fill('.person-filter input', 'China');
-  pruefe('Person: Suche nach Land', (await p.$$eval('.person-knopf', (z) => z.length)) === 4);
+  pruefe('Person: Suche nach Land (Instandhaltung in China)', (await p.$$eval('.person-knopf', (z) => z.length)) === 8);
   await p.fill('.person-filter input', '');
   await p.screenshot({ path: SHOTS + 'p-personwahl.png' });
   // Techniker mit offenen Aufträgen wählen
@@ -690,7 +691,7 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
   const oliver = sql("SELECT id FROM person WHERE name = 'Oliver Franke'");
   // Zwei neue, nicht zugewiesene Störungen in Hamburg anlegen (unabhängig vom Stand der Testdaten)
   const hamMaschinen = sql("SELECT string_agg(m.id::text, ',' ORDER BY m.id) FROM (SELECT m.id FROM maschine m JOIN gebaeude g ON g.id = m.gebaeude_id JOIN standort st ON st.id = g.standort_id WHERE st.kuerzel = 'HAM' ORDER BY m.id LIMIT 2) m").split(',');
-  const zwNeu = hamMaschinen.map((m, i) => sql(`WITH s AS (INSERT INTO stoermeldung (maschine_id, gemeldet_von, beschreibung, ursache_kategorie, prioritaet) VALUES (${m}, 'Julia Krause', 'Test Zuweisen ${i + 1}: Lager läuft heiß', 'Mechanischer Defekt', 'hoch') RETURNING id) INSERT INTO wartungsauftrag (stoermeldung_id) SELECT id FROM s RETURNING id`));
+  const zwNeu = hamMaschinen.map((m, i) => sql(`WITH s AS (INSERT INTO stoermeldung (maschine_id, zeitpunkt, gemeldet_von, beschreibung, ursache_kategorie, prioritaet) VALUES (${m}, now() - interval '${i + 1} minutes', 'Julia Krause', 'Test Zuweisen ${i + 1}: Lager läuft heiß', 'Mechanischer Defekt', 'hoch') RETURNING id) INSERT INTO wartungsauftrag (stoermeldung_id) SELECT id FROM s RETURNING id`));
   await p.goto(BASE + '/auftraege'); await p.waitForSelector('.nicht-zugewiesen');
   const zwZeilen = await p.$$eval('.nz-zeile', (z) => z.map((x) => x.textContent));
   pruefe('Zuweisen: Schichtleitung sieht nur nicht zugewiesene Aufträge des eigenen Werks', zwZeilen.length === Number(sql("SELECT count(*) FROM wartungsauftrag w JOIN stoermeldung s ON s.id = w.stoermeldung_id JOIN maschine m ON m.id = s.maschine_id JOIN gebaeude g ON g.id = m.gebaeude_id JOIN standort st ON st.id = g.standort_id WHERE st.kuerzel = 'HAM' AND w.techniker_id IS NULL AND w.status = 'gemeldet'"))
