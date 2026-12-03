@@ -1029,6 +1029,9 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
     for (const seite of ['', '/karte', '/melden', '/auftraege', '/auftraege/5', '/maschinen', '/maschinen/3', '/wartung', '/lager', '/statistik', '/mitarbeiter', '/datenbasis', '/person']) {
       // networkidle: erst weiter, wenn die Seite fertig aufgebaut ist (sonst bricht React das Aufbauen ab → Hinweis #418)
       const r = await p.goto(`${BASE}/${v}${seite}`, { waitUntil: 'networkidle' });
+      // Große Seiten (Wartungsplan: über 250 Zeilen mit Formular) brauchen nach dem Laden noch etwas, bis React
+      // fertig ist – erst weiter, wenn der Browser zweimal hintereinander nichts mehr zu tun hat
+      for (let i = 0; i < 2; i++) await p.evaluate(() => new Promise((fertig) => requestIdleCallback(() => fertig(), { timeout: 3000 })));
       const ok = r.status() === 200 && (await p.$('aside')) === null && (await p.evaluate((x) => document.documentElement.hasAttribute(`data-${x}`), v));
       if (!ok) { alleOk = false; console.log('   ', v, seite, r.status()); }
     }
