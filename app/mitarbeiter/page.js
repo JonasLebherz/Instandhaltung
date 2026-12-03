@@ -6,6 +6,8 @@
  *    Instandhaltung offene und erledigte Aufträge (12 Monate) sowie MTTR ihres Technikers.
  *  - Rechts der Chat (Chat.js) der gewählten Person (Konto → Person). Ungelesene Nachrichten zeigt die
  *    Seitenleiste als rote Zahl bei „Mitarbeiter“.
+ *  - Darunter der Schichtplan eines Werks (Schichtplan.js): diese und nächste Woche, je Techniker
+ *    Früh-, Spät- oder Nachtschicht bzw. frei (Tabelle schichtplan).
  * Beachtet die Ansicht aus dem Konto (nur ein Land bzw. Werk). Eine Abfrage.
  */
 import { sql } from '@/lib/db';
@@ -15,6 +17,7 @@ import { ansichtAusCookie, ansichtBedingung } from '@/lib/ansicht';
 import { personAusCookie } from '@/lib/person';
 import Kennzahl from '@/components/Kennzahl';
 import MitarbeiterBereich from './MitarbeiterBereich';
+import Schichtplan from './Schichtplan';
 
 export const dynamic = 'force-dynamic';
 export const generateMetadata = () => seitentitel('Mitarbeiter');
@@ -30,8 +33,13 @@ export default async function MitarbeiterSeite({ searchParams }) {
   // Kennzahlen je Person. MTTR wie in den Views: Ø (ende − start) erledigter Aufträge.
   const personen = await sql`
     SELECT p.id, p.name, p.rolle::text AS rolle, st.id AS standort_id, st.name AS standort,
-           st.land_kuerzel AS land, l.name AS land_name, tk.qualifikation, tk.schicht::text AS schicht,
-           COALESCE(a.offen, 0) AS offen, COALESCE(a.erledigt, 0) AS erledigt, a.mttr_min
+           st.land_kuerzel AS land, l.name AS land_name, st.stadt, tk.qualifikation, tk.schicht::text AS schicht,
+           COALESCE(a.offen, 0) AS offen, COALESCE(a.erledigt, 0) AS erledigt, a.mttr_min,
+           -- Schichtplan von Montag dieser Woche bis Sonntag der nächsten (nur Instandhaltung)
+           (SELECT json_agg(json_build_object('datum', sp.datum::text, 'schicht', sp.schicht) ORDER BY sp.datum)
+            FROM schichtplan sp
+            WHERE sp.techniker_id = p.techniker_id
+              AND sp.datum BETWEEN date_trunc('week', current_date)::date - 1 AND date_trunc('week', current_date)::date + 14) AS plan
     FROM person p
     LEFT JOIN standort st  ON st.id = p.standort_id
     LEFT JOIN land l       ON l.kuerzel = st.land_kuerzel
@@ -73,6 +81,8 @@ export default async function MitarbeiterSeite({ searchParams }) {
       </div>
 
       <MitarbeiterBereich key={startSuche} startSuche={startSuche} personen={personen} ich={person ? { id: person.id, name: person.name } : null} />
+
+      <Schichtplan techniker={techniker} startWerk={personen.find((p) => p.id === person?.id)?.standort_id ?? techniker[0]?.standort_id ?? null} />
     </>
   );
 }

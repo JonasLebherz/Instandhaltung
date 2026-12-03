@@ -4,6 +4,8 @@
  * Beide Modelle beschreiben genau den Ablauf, den PitStop 01 umsetzt – Schritt für Schritt
  * mit den Server-Aktionen aus app/aktionen.js:
  *   meldungAnlegen()   Meldung prüfen, Störmeldung + Auftrag „gemeldet“ + Verlauf + Fotos speichern
+ *   rangfolge()        Techniker vorschlagen: Schichtplan (wer hat Dienst), Qualifikation, offene Aufträge (lib/zuweisung.js)
+ *   auftragZuweisen()  Empfehlung bzw. anderen Techniker mit einem Klick zuweisen (Aufträge → „Nicht zugewiesen“)
  *   auftragSpeichern() Techniker zuweisen (Status → „zugewiesen“, Chat-Nachricht an den Techniker),
  *                      „in Arbeit“ (Arbeitsbeginn = jetzt), Abschluss „erledigt“ (Endzeit, Maßnahme ≥ 5 Zeichen)
  *   teilBuchen()       Bestand im Werk prüfen → abbuchen, sonst „wartet auf Teil“ + Bestellung
@@ -115,11 +117,22 @@ export const INHALT = {
     daten: ['wartungsauftrag'],
     link: { href: '/auftraege?status=offen', text: T('Offene Aufträge') },
   },
+  'techniker-vorschlagen': {
+    rollen: ['System'],
+    text: T('Für jeden nicht zugewiesenen Auftrag sortiert PitStop 01 die Techniker des Werks: zuerst wer laut Schichtplan gerade Dienst hat (sonst wer als Nächstes beginnt, Ortszeit des Werks), dann passende Qualifikation zur Ursache, dann wenige offene Aufträge. Der Erste ist die Empfehlung.'),
+    daten: ['schichtplan', 'techniker', 'wartungsauftrag'],
+    code: 'rangfolge() · lib/zuweisung.js',
+    link: { href: '/mitarbeiter', text: T('Schichtplan') },
+  },
+  'techniker-vorgeschlagen': {
+    text: T('Unter „Aufträge“ steht der Auftrag in der Liste „Nicht zugewiesen“ mit der empfohlenen Person und dem Grund (z. B. „Im Dienst bis 14:00“); „Andere …“ zeigt alle Techniker des Werks mit Schicht und Auslastung.'),
+    link: { href: '/auftraege', text: T('Aufträge') },
+  },
   'techniker-zuweisen': {
     rollen: ['Schichtleitung'],
-    text: T('Auf der Auftragsseite einen Techniker wählen und speichern; der Status springt dabei von „gemeldet“ auf „zugewiesen“. Personen der Instandhaltung können den Auftrag mit „Mir zuweisen“ selbst übernehmen. Die Rolle Produktion kann nicht zuweisen.'),
+    text: T('Die Schichtleitung klickt bei der Empfehlung auf „Zuweisen“ oder wählt unter „Andere …“ einen anderen Techniker; auf der Auftragsseite geht es auch über das Feld „Techniker“ („Übernehmen“ setzt die Empfehlung). Der Status springt von „gemeldet“ auf „zugewiesen“. Personen der Instandhaltung können mit „Mir zuweisen“ selbst übernehmen, die Rolle Produktion kann nicht zuweisen.'),
     daten: ['techniker', 'wartungsauftrag', 'auftrag_verlauf'],
-    code: 'auftragSpeichern() · app/aktionen.js',
+    code: 'auftragZuweisen() · auftragSpeichern() · app/aktionen.js',
     link: { href: '/auftraege', text: T('Aufträge') },
   },
   'techniker-zugewiesen': {
@@ -130,14 +143,14 @@ export const INHALT = {
     rollen: ['System'],
     text: T('In derselben Transaktion schreibt PitStop 01 dem Techniker eine Chat-Nachricht „Neuer Auftrag: …“ mit Link zum Auftrag – wenn eine Person gewählt ist und der Techniker ein Personenkonto hat.'),
     daten: ['nachricht'],
-    code: 'auftragSpeichern() · app/aktionen.js',
+    code: 'zuweisungMelden() · app/aktionen.js',
     link: { href: '/mitarbeiter', text: T('Mitarbeiter') },
   },
   'zuweisung-speichern': {
     rollen: ['System'],
     text: T('Speichert Techniker und Status „zugewiesen“, merkt, wer zugewiesen hat, und schreibt in derselben Transaktion dem Techniker eine Chat-Nachricht mit Link zum Auftrag (wenn eine Person gewählt ist und der Techniker ein Personenkonto hat).'),
     daten: ['wartungsauftrag', 'auftrag_verlauf', 'nachricht'],
-    code: 'auftragSpeichern() · app/aktionen.js',
+    code: 'auftragZuweisen() · zuweisungMelden() · app/aktionen.js',
     link: { href: '/mitarbeiter', text: T('Mitarbeiter') },
   },
   'techniker-informiert': {
@@ -337,39 +350,41 @@ const EPK_HAUPT = [
   { id: 'X1', art: 'xor', x: A, y: 581, k: 'eingaben-gueltig' },
   { id: 'E4', art: 'ereignis', x: A + 170, y: 581, text: T('Eingaben unvollständig'), k: 'eingaben-fehlen' },
   { id: 'E5', art: 'ereignis', x: A, y: 640, text: T('Auftrag gemeldet'), k: 'auftrag-gemeldet' },
-  // Spalte B – Zuweisen, Reparatur, Abschluss
-  { id: 'F5', art: 'funktion', x: B, y: 70, text: T('Techniker zuweisen'), k: 'techniker-zuweisen' },
-  { id: 'E6', art: 'ereignis', x: B, y: 139, text: T('Techniker zugewiesen'), k: 'techniker-zugewiesen' },
-  { id: 'F6', art: 'funktion', x: B, y: 208, text: T('Techniker per Chat benachrichtigen'), k: 'techniker-benachrichtigen' },
-  { id: 'E7', art: 'ereignis', x: B, y: 277, text: T('Techniker informiert'), k: 'techniker-informiert' },
-  { id: 'F7', art: 'funktion', x: B, y: 346, text: T('Reparatur beginnen'), k: 'reparatur-beginnen' },
-  { id: 'E8', art: 'ereignis', x: B, y: 415, text: T('Auftrag in Arbeit'), k: 'auftrag-in-arbeit' },
-  { id: 'J2', art: 'xor', x: B, y: 474, k: 'zusammen', vereinigung: true },
-  { id: 'F8', art: 'funktion', x: B, y: 536, text: T('Störung beheben'), k: 'stoerung-beheben' },
-  { id: 'X2', art: 'xor', x: B, y: 598, k: 'ersatzteil-noetig' },
-  { id: 'E9b', art: 'ereignis', x: B, y: 657, text: T('Kein (weiteres) Ersatzteil nötig'), k: 'kein-ersatzteil' },
-  { id: 'J4', art: 'xor', x: B, y: 716, k: 'zusammen', vereinigung: true },
-  { id: 'F15', art: 'funktion', x: B, y: 778, text: T('Auftrag abschließen'), k: 'auftrag-abschliessen' },
-  { id: 'E15', art: 'ereignis', x: B, y: 847, text: T('Abschluss abgeschickt'), k: 'abschluss-abgeschickt' },
-  { id: 'F16', art: 'funktion', x: B, y: 916, text: T('Abschluss prüfen und speichern'), k: 'abschluss-pruefen' },
-  { id: 'X4', art: 'xor', x: B, y: 978, k: 'abschluss-gueltig' },
-  { id: 'E16', art: 'ereignis', x: B + 170, y: 978, text: T('Angaben unvollständig'), k: 'angaben-fehlen' },
-  { id: 'E17', art: 'ereignis', x: B, y: 1037, text: T('Störung behoben'), k: 'stoerung-behoben', ende: true },
+  // Spalte B – Vorschlag aus dem Schichtplan, Zuweisen, Reparatur, Abschluss
+  { id: 'F4', art: 'funktion', x: B, y: 70, text: T('Techniker vorschlagen (Schichtplan, Auslastung)'), k: 'techniker-vorschlagen' },
+  { id: 'E5v', art: 'ereignis', x: B, y: 139, text: T('Techniker empfohlen'), k: 'techniker-vorgeschlagen' },
+  { id: 'F5', art: 'funktion', x: B, y: 208, text: T('Techniker zuweisen'), k: 'techniker-zuweisen' },
+  { id: 'E6', art: 'ereignis', x: B, y: 277, text: T('Techniker zugewiesen'), k: 'techniker-zugewiesen' },
+  { id: 'F6', art: 'funktion', x: B, y: 346, text: T('Techniker per Chat benachrichtigen'), k: 'techniker-benachrichtigen' },
+  { id: 'E7', art: 'ereignis', x: B, y: 415, text: T('Techniker informiert'), k: 'techniker-informiert' },
+  { id: 'F7', art: 'funktion', x: B, y: 484, text: T('Reparatur beginnen'), k: 'reparatur-beginnen' },
+  { id: 'E8', art: 'ereignis', x: B, y: 553, text: T('Auftrag in Arbeit'), k: 'auftrag-in-arbeit' },
+  { id: 'J2', art: 'xor', x: B, y: 612, k: 'zusammen', vereinigung: true },
+  { id: 'F8', art: 'funktion', x: B, y: 674, text: T('Störung beheben'), k: 'stoerung-beheben' },
+  { id: 'X2', art: 'xor', x: B, y: 736, k: 'ersatzteil-noetig' },
+  { id: 'E9b', art: 'ereignis', x: B, y: 795, text: T('Kein (weiteres) Ersatzteil nötig'), k: 'kein-ersatzteil' },
+  { id: 'J4', art: 'xor', x: B, y: 854, k: 'zusammen', vereinigung: true },
+  { id: 'F15', art: 'funktion', x: B, y: 916, text: T('Auftrag abschließen'), k: 'auftrag-abschliessen' },
+  { id: 'E15', art: 'ereignis', x: B, y: 985, text: T('Abschluss abgeschickt'), k: 'abschluss-abgeschickt' },
+  { id: 'F16', art: 'funktion', x: B, y: 1054, text: T('Abschluss prüfen und speichern'), k: 'abschluss-pruefen' },
+  { id: 'X4', art: 'xor', x: B, y: 1116, k: 'abschluss-gueltig' },
+  { id: 'E16', art: 'ereignis', x: B + 170, y: 1116, text: T('Angaben unvollständig'), k: 'angaben-fehlen' },
+  { id: 'E17', art: 'ereignis', x: B, y: 1175, text: T('Störung behoben'), k: 'stoerung-behoben', ende: true },
   // Spalte C – Ersatzteil
-  { id: 'E9a', art: 'ereignis', x: C, y: 598, text: T('Ersatzteil nötig'), k: 'ersatzteil-ja' },
-  { id: 'J3', art: 'xor', x: C, y: 657, k: 'zusammen', vereinigung: true },
-  { id: 'F10', art: 'funktion', x: C, y: 719, text: T('Ersatzteil buchen'), k: 'ersatzteil-buchen' },
-  { id: 'E10', art: 'ereignis', x: C, y: 788, text: T('Buchung abgeschickt'), k: 'buchung-abgeschickt' },
-  { id: 'F11', art: 'funktion', x: C, y: 857, text: T('Lagerbestand im Werk prüfen'), k: 'bestand-pruefen' },
-  { id: 'X3', art: 'xor', x: C, y: 919, k: 'bestand-reicht' },
-  { id: 'E11a', art: 'ereignis', x: C, y: 978, text: T('Bestand reicht'), k: 'bestand-ja' },
-  { id: 'F12', art: 'funktion', x: C, y: 1047, text: T('Teil vom Bestand abbuchen'), k: 'teil-abbuchen' },
-  { id: 'E12', art: 'ereignis', x: C, y: 1116, text: T('Teil am Auftrag gebucht'), k: 'teil-gebucht' },
-  { id: 'E11b', art: 'ereignis', x: C2, y: 919, text: T('Bestand reicht nicht'), k: 'bestand-nein' },
-  { id: 'F13', art: 'funktion', x: C2, y: 988, text: T('Status „wartet auf Teil“, Teil bestellen'), k: 'teil-bestellen' },
-  { id: 'E13', art: 'ereignis', x: C2, y: 1057, text: T('Teil bestellt'), k: 'teil-bestellt' },
-  { id: 'F14', art: 'funktion', x: C2, y: 1126, text: T('Lieferung buchen'), k: 'lieferung-buchen' },
-  { id: 'E14', art: 'ereignis', x: C2, y: 1195, text: T('Teil im Lager'), k: 'teil-im-lager' },
+  { id: 'E9a', art: 'ereignis', x: C, y: 736, text: T('Ersatzteil nötig'), k: 'ersatzteil-ja' },
+  { id: 'J3', art: 'xor', x: C, y: 795, k: 'zusammen', vereinigung: true },
+  { id: 'F10', art: 'funktion', x: C, y: 857, text: T('Ersatzteil buchen'), k: 'ersatzteil-buchen' },
+  { id: 'E10', art: 'ereignis', x: C, y: 926, text: T('Buchung abgeschickt'), k: 'buchung-abgeschickt' },
+  { id: 'F11', art: 'funktion', x: C, y: 995, text: T('Lagerbestand im Werk prüfen'), k: 'bestand-pruefen' },
+  { id: 'X3', art: 'xor', x: C, y: 1057, k: 'bestand-reicht' },
+  { id: 'E11a', art: 'ereignis', x: C, y: 1116, text: T('Bestand reicht'), k: 'bestand-ja' },
+  { id: 'F12', art: 'funktion', x: C, y: 1185, text: T('Teil vom Bestand abbuchen'), k: 'teil-abbuchen' },
+  { id: 'E12', art: 'ereignis', x: C, y: 1254, text: T('Teil am Auftrag gebucht'), k: 'teil-gebucht' },
+  { id: 'E11b', art: 'ereignis', x: C2, y: 1057, text: T('Bestand reicht nicht'), k: 'bestand-nein' },
+  { id: 'F13', art: 'funktion', x: C2, y: 1126, text: T('Status „wartet auf Teil“, Teil bestellen'), k: 'teil-bestellen' },
+  { id: 'E13', art: 'ereignis', x: C2, y: 1195, text: T('Teil bestellt'), k: 'teil-bestellt' },
+  { id: 'F14', art: 'funktion', x: C2, y: 1264, text: T('Lieferung buchen'), k: 'lieferung-buchen' },
+  { id: 'E14', art: 'ereignis', x: C2, y: 1333, text: T('Teil im Lager'), k: 'teil-im-lager' },
 ];
 
 // Neben den Funktionen: wer (Organisationseinheit bzw. PitStop 01 als Anwendungssystem) und welche Daten
@@ -379,6 +394,7 @@ const EPK_SEITE = [
   ['F1q', 'org', ORG.produktion, 'ro'], ['F1q', 'info', T('Maschine (Nr. im QR-Code)'), 'ru', 'lesen'],
   ['F2', 'org', ORG.produktion, 'l'],
   ['F3', 'system', ORG.system, 'l'], ['F3', 'info', T('Meldung, Auftrag, Verlauf, Fotos'), 'r', 'schreiben'],
+  ['F4', 'system', ORG.system, 'l'], ['F4', 'info', T('Schichtplan, Techniker, offene Aufträge'), 'r', 'lesen'],
   ['F5', 'org', ORG.schicht, 'l'], ['F5', 'info', T('Techniker, Auftrag'), 'r', 'beides'],
   ['F6', 'system', ORG.system, 'l'], ['F6', 'info', T('Nachricht'), 'r', 'schreiben'],
   ['F7', 'org', ORG.instand, 'l'], ['F7', 'info', T('Auftrag (Status, Arbeitsbeginn)'), 'r', 'schreiben'],
@@ -398,20 +414,20 @@ const EPK_KANTEN = [
   ['J0', 'E2'], ['E2', 'J1'], ['J1', 'F2'], ['F2', 'E3'], ['E3', 'F3'], ['F3', 'X1'],
   ['X1', 'E5'], ['X1', 'E4', 'r', 'l'],
   ['E4', 'J1', 'r', 'r', [[A + 276, 581], [A + 276, 319]]],                       // korrigieren → erneut absenden
-  ['E5', 'F5', 'u', 'o', [[A, 683], [872, 683], [872, 24], [B, 24]]],              // weiter oben in Spalte B
+  ['E5', 'F4', 'u', 'o', [[A, 683], [872, 683], [872, 24], [B, 24]]],              // weiter oben in Spalte B
   // Spalte B
-  ['F5', 'E6'], ['E6', 'F6'], ['F6', 'E7'], ['E7', 'F7'], ['F7', 'E8'], ['E8', 'J2'], ['J2', 'F8'], ['F8', 'X2'],
+  ['F4', 'E5v'], ['E5v', 'F5'], ['F5', 'E6'], ['E6', 'F6'], ['F6', 'E7'], ['E7', 'F7'], ['F7', 'E8'], ['E8', 'J2'], ['J2', 'F8'], ['F8', 'X2'],
   ['X2', 'E9b'], ['X2', 'E9a', 'r', 'l'],
   ['E9b', 'J4'], ['J4', 'F15'], ['F15', 'E15'], ['E15', 'F16'], ['F16', 'X4'],
   ['X4', 'E17'], ['X4', 'E16', 'r', 'l'],
-  ['E16', 'J4', 'r', 'r', [[1440, 978], [1440, 716]]],                             // Angaben ergänzen
+  ['E16', 'J4', 'r', 'r', [[1440, 1116], [1440, 854]]],                             // Angaben ergänzen
   // Spalte C
   ['E9a', 'J3'], ['J3', 'F10'], ['F10', 'E10'], ['E10', 'F11'], ['F11', 'X3'],
   ['X3', 'E11a'], ['X3', 'E11b', 'r', 'l'],
   ['E11a', 'F12'], ['F12', 'E12'],
-  ['E12', 'J2', 'l', 'l', [[906, 1116], [906, 474]]],                              // zurück zur Reparatur
+  ['E12', 'J2', 'l', 'l', [[906, 1254], [906, 612]]],                              // zurück zur Reparatur
   ['E11b', 'F13'], ['F13', 'E13'], ['E13', 'F14'], ['F14', 'E14'],
-  ['E14', 'J3', 'r', 'r', [[2340, 1195], [2340, 657]]],                            // Teil erneut buchen
+  ['E14', 'J3', 'r', 'r', [[2340, 1333], [2340, 795]]],                            // Teil erneut buchen
 ];
 
 function epkBauen() {
@@ -420,11 +436,11 @@ function epkBauen() {
   const knoten = [...EPK_HAUPT, ...neben.map((n) => n.knoten)];
   return {
     id: 'epk',
-    breite: 2380, hoehe: 1250,
+    breite: 2380, hoehe: 1388,
     knoten,
     kanten: [...kantenAus(EPK_HAUPT, EPK_KANTEN), ...neben.map((n) => n.kante)],
     // Reihenfolge für „Weiter“: Hauptweg, dann die Zweige (Zusammenführungen ausgelassen)
-    reihenfolge: ['E1', 'F1', 'E1q', 'F1q', 'E2', 'F2', 'E3', 'F3', 'X1', 'E4', 'E5', 'F5', 'E6', 'F6', 'E7', 'F7', 'E8', 'F8', 'X2',
+    reihenfolge: ['E1', 'F1', 'E1q', 'F1q', 'E2', 'F2', 'E3', 'F3', 'X1', 'E4', 'E5', 'F4', 'E5v', 'F5', 'E6', 'F6', 'E7', 'F7', 'E8', 'F8', 'X2',
       'E9a', 'F10', 'E10', 'F11', 'X3', 'E11a', 'F12', 'E12', 'E11b', 'F13', 'E13', 'F14', 'E14',
       'E9b', 'F15', 'E15', 'F16', 'X4', 'E16', 'E17'],
     // Freie Flächen für Legende und Beteiligte
@@ -454,22 +470,23 @@ const BPMN_KNOTEN = [
   { id: 'T3', art: 'aufgabe', typ: 'service', x: 680, y: 640, text: T('Eingaben prüfen'), k: 'eingaben-pruefen' },
   { id: 'G1', art: 'gateway', x: 795, y: 640, text: T('Eingaben gültig?'), k: 'eingaben-gueltig', beschriftung: 'u' },
   { id: 'T4', art: 'aufgabe', typ: 'service', x: 910, y: 640, text: T('Meldung und Auftrag speichern'), k: 'meldung-speichern' },
-  { id: 'T5', art: 'aufgabe', typ: 'benutzer', x: 1030, y: 270, text: T('Techniker zuweisen'), k: 'techniker-zuweisen' },
-  { id: 'T6', art: 'aufgabe', typ: 'senden', x: 1140, y: 640, text: T('Zuweisung speichern, Chat an Techniker'), k: 'zuweisung-speichern' },
-  { id: 'T7', art: 'aufgabe', typ: 'benutzer', x: 1260, y: 390, text: T('Reparatur beginnen'), k: 'reparatur-beginnen' },
-  { id: 'G2', art: 'gateway', x: 1375, y: 390, k: 'zusammen', vereinigung: true },
-  { id: 'T8', art: 'aufgabe', typ: 'benutzer', x: 1490, y: 390, text: T('Störung beheben, Checkliste abhaken'), k: 'stoerung-beheben' },
-  { id: 'G3', art: 'gateway', x: 1615, y: 390, text: T('Ersatzteil nötig?'), k: 'ersatzteil-noetig', beschriftung: 'o' },
-  { id: 'T9', art: 'aufgabe', typ: 'benutzer', x: 1615, y: 510, text: T('Ersatzteil buchen'), k: 'ersatzteil-buchen' },
-  { id: 'G4', art: 'gateway', x: 1615, y: 640, text: T('Bestand reicht?'), k: 'bestand-reicht', beschriftung: 'u' },
-  { id: 'T10', art: 'aufgabe', typ: 'service', x: 1480, y: 640, text: T('Teil vom Bestand abbuchen'), k: 'teil-abbuchen' },
-  { id: 'T11', art: 'aufgabe', typ: 'service', x: 1750, y: 640, text: T('Status „wartet auf Teil“, Teil bestellen'), k: 'teil-bestellen' },
-  { id: 'C1', art: 'zwischen', x: 1850, y: 510, text: T('Lieferung eingetroffen'), k: 'lieferung-eingetroffen', beschriftung: 'o' },
-  { id: 'T13', art: 'aufgabe', typ: 'benutzer', x: 1965, y: 510, text: T('Lieferung buchen'), k: 'lieferung-buchen' },
-  { id: 'T12', art: 'aufgabe', typ: 'benutzer', x: 2105, y: 390, text: T('Auftrag abschließen'), k: 'auftrag-abschliessen' },
-  { id: 'T14', art: 'aufgabe', typ: 'service', x: 2105, y: 640, text: T('Abschluss prüfen und speichern'), k: 'abschluss-pruefen' },
-  { id: 'G6', art: 'gateway', x: 2225, y: 640, text: T('Angaben vollständig?'), k: 'abschluss-gueltig', beschriftung: 'u' },
-  { id: 'END', art: 'ende', x: 2310, y: 640, text: T('Störung behoben'), k: 'stoerung-behoben', beschriftung: 'u' },
+  { id: 'T4v', art: 'aufgabe', typ: 'service', x: 1070, y: 640, text: T('Techniker vorschlagen (Schichtplan)'), k: 'techniker-vorschlagen' },
+  { id: 'T5', art: 'aufgabe', typ: 'benutzer', x: 1190, y: 270, text: T('Techniker zuweisen'), k: 'techniker-zuweisen' },
+  { id: 'T6', art: 'aufgabe', typ: 'senden', x: 1300, y: 640, text: T('Zuweisung speichern, Chat an Techniker'), k: 'zuweisung-speichern' },
+  { id: 'T7', art: 'aufgabe', typ: 'benutzer', x: 1420, y: 390, text: T('Reparatur beginnen'), k: 'reparatur-beginnen' },
+  { id: 'G2', art: 'gateway', x: 1535, y: 390, k: 'zusammen', vereinigung: true },
+  { id: 'T8', art: 'aufgabe', typ: 'benutzer', x: 1650, y: 390, text: T('Störung beheben, Checkliste abhaken'), k: 'stoerung-beheben' },
+  { id: 'G3', art: 'gateway', x: 1775, y: 390, text: T('Ersatzteil nötig?'), k: 'ersatzteil-noetig', beschriftung: 'o' },
+  { id: 'T9', art: 'aufgabe', typ: 'benutzer', x: 1775, y: 510, text: T('Ersatzteil buchen'), k: 'ersatzteil-buchen' },
+  { id: 'G4', art: 'gateway', x: 1775, y: 640, text: T('Bestand reicht?'), k: 'bestand-reicht', beschriftung: 'u' },
+  { id: 'T10', art: 'aufgabe', typ: 'service', x: 1640, y: 640, text: T('Teil vom Bestand abbuchen'), k: 'teil-abbuchen' },
+  { id: 'T11', art: 'aufgabe', typ: 'service', x: 1910, y: 640, text: T('Status „wartet auf Teil“, Teil bestellen'), k: 'teil-bestellen' },
+  { id: 'C1', art: 'zwischen', x: 2010, y: 510, text: T('Lieferung eingetroffen'), k: 'lieferung-eingetroffen', beschriftung: 'o' },
+  { id: 'T13', art: 'aufgabe', typ: 'benutzer', x: 2125, y: 510, text: T('Lieferung buchen'), k: 'lieferung-buchen' },
+  { id: 'T12', art: 'aufgabe', typ: 'benutzer', x: 2265, y: 390, text: T('Auftrag abschließen'), k: 'auftrag-abschliessen' },
+  { id: 'T14', art: 'aufgabe', typ: 'service', x: 2265, y: 640, text: T('Abschluss prüfen und speichern'), k: 'abschluss-pruefen' },
+  { id: 'G6', art: 'gateway', x: 2385, y: 640, text: T('Angaben vollständig?'), k: 'abschluss-gueltig', beschriftung: 'u' },
+  { id: 'END', art: 'ende', x: 2470, y: 640, text: T('Störung behoben'), k: 'stoerung-behoben', beschriftung: 'u' },
 ];
 
 const JA = T('ja'), NEIN = T('nein');
@@ -484,28 +501,29 @@ const BPMN_KANTEN = [
   ['T3', 'G1', 'r', 'l'],
   ['G1', 'T4', 'r', 'l', [], { text: JA, x: 823, y: 630 }],
   ['G1', 'T2', 'o', 'r', [[795, 125]], { text: NEIN, x: 803, y: 600 }],
-  ['T4', 'T5', 'o', 'l', [[910, 270]]],
-  ['T5', 'T6', 'r', 'o', [[1140, 270]]],
-  ['T6', 'T7', 'r', 'u', [[1260, 640]]],
+  ['T4', 'T4v', 'r', 'l'],
+  ['T4v', 'T5', 'o', 'l', [[1070, 270]]],
+  ['T5', 'T6', 'r', 'o', [[1300, 270]]],
+  ['T6', 'T7', 'r', 'u', [[1420, 640]]],
   ['T7', 'G2', 'r', 'l'], ['G2', 'T8', 'r', 'l'], ['T8', 'G3', 'r', 'l'],
-  ['G3', 'T12', 'r', 'l', [], { text: NEIN, x: 1643, y: 380 }],
-  ['G3', 'T9', 'u', 'o', [], { text: JA, x: 1623, y: 434 }],
+  ['G3', 'T12', 'r', 'l', [], { text: NEIN, x: 1803, y: 380 }],
+  ['G3', 'T9', 'u', 'o', [], { text: JA, x: 1783, y: 434 }],
   ['T9', 'G4', 'u', 'o'],
-  ['G4', 'T10', 'l', 'r', [], { text: JA, x: 1574, y: 630 }],
-  ['G4', 'T11', 'r', 'l', [], { text: NEIN, x: 1643, y: 630 }],
-  ['T10', 'G2', 'l', 'u', [[1375, 640]]],
-  ['T11', 'C1', 'o', 'l', [[1750, 510]]],
+  ['G4', 'T10', 'l', 'r', [], { text: JA, x: 1734, y: 630 }],
+  ['G4', 'T11', 'r', 'l', [], { text: NEIN, x: 1803, y: 630 }],
+  ['T10', 'G2', 'l', 'u', [[1535, 640]]],
+  ['T11', 'C1', 'o', 'l', [[1910, 510]]],
   ['C1', 'T13', 'r', 'l'],
-  ['T13', 'T9', 'o', 'o+30', [[1965, 450], [1645, 450]]],
+  ['T13', 'T9', 'o', 'o+30', [[2125, 450], [1805, 450]]],
   ['T12', 'T14', 'u', 'o'],
   ['T14', 'G6', 'r', 'l'],
-  ['G6', 'END', 'r', 'l', [], { text: JA, x: 2253, y: 630 }],
-  ['G6', 'T12', 'o', 'r', [[2225, 390]], { text: NEIN, x: 2233, y: 600 }],
+  ['G6', 'END', 'r', 'l', [], { text: JA, x: 2413, y: 630 }],
+  ['G6', 'T12', 'o', 'r', [[2385, 390]], { text: NEIN, x: 2393, y: 600 }],
 ];
 
 function bpmnBauen() {
-  const flaeche = { x0: 20, x1: 2360 };
-  const lieferant = { id: 'LIEF', art: 'pool', x0: 20, x1: 2360, y0: 750, y1: 810, text: T('Lieferant (außerhalb der App)'), k: 'lieferant' };
+  const flaeche = { x0: 20, x1: 2520 };
+  const lieferant = { id: 'LIEF', art: 'pool', x0: 20, x1: 2520, y0: 750, y1: 810, text: T('Lieferant (außerhalb der App)'), k: 'lieferant' };
   const nachId = Object.fromEntries(BPMN_KNOTEN.map((k) => [k.id, k]));
   const kanten = BPMN_KANTEN.map(([von, nach, vs, ns, ueber = [], beschriftung]) => ({
     von, nach, art: 'fluss',
@@ -514,20 +532,20 @@ function bpmnBauen() {
   }));
   // Nachrichtenflüsse zum bzw. vom Lieferanten (gestrichelt, über die Poolgrenze)
   kanten.push(
-    { von: 'T11', nach: 'LIEF', art: 'nachricht', punkte: [[1732, 671], [1732, 750]], beschriftung: { text: T('Bestellung'), x: 1722, y: 732, anker: 'end' } },
-    { von: 'LIEF', nach: 'C1', art: 'nachricht', punkte: [[1850, 750], [1850, 527]], beschriftung: { text: T('Lieferung'), x: 1860, y: 732, anker: 'start' } },
+    { von: 'T11', nach: 'LIEF', art: 'nachricht', punkte: [[1892, 671], [1892, 750]], beschriftung: { text: T('Bestellung'), x: 1882, y: 732, anker: 'end' } },
+    { von: 'LIEF', nach: 'C1', art: 'nachricht', punkte: [[2010, 750], [2010, 527]], beschriftung: { text: T('Lieferung'), x: 2020, y: 732, anker: 'start' } },
   );
   return {
     id: 'bpmn',
-    breite: 2380, hoehe: 900,
+    breite: 2540, hoehe: 900,
     pool: { ...flaeche, y0: 20, y1: 710, text: T('Störungsbehebung im Werk') },
     bahnen: BAHNEN,
     lieferant,
     knoten: BPMN_KNOTEN,
     kanten,
     // Anmerkung an „Techniker zuweisen“
-    anmerkungen: [{ zu: 'T5', x: 1165, y: 228, text: T('oder Instandhaltung selbst: „Mir zuweisen“'), von: [1100, 248] }],
-    reihenfolge: ['S1', 'G0', 'T1', 'T1q', 'T2', 'T3', 'G1', 'T4', 'T5', 'T6', 'T7', 'T8', 'G3', 'T9', 'G4', 'T10', 'T11', 'LIEF', 'C1', 'T13',
+    anmerkungen: [{ zu: 'T5', x: 1325, y: 228, text: T('oder Instandhaltung selbst: „Mir zuweisen“'), von: [1260, 248] }],
+    reihenfolge: ['S1', 'G0', 'T1', 'T1q', 'T2', 'T3', 'G1', 'T4', 'T4v', 'T5', 'T6', 'T7', 'T8', 'G3', 'T9', 'G4', 'T10', 'T11', 'LIEF', 'C1', 'T13',
       'T12', 'T14', 'G6', 'END'],
     legende: { x: 40, y: 850 },
   };

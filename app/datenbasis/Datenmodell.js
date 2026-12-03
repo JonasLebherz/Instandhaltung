@@ -23,6 +23,7 @@ const PLATZ = {
   lagerbestand: [2, -3, 'l'], bestellung: [3.5, -1.5, 'r'], ersatzteil: [5, -3, 'o'], auftrag_ersatzteil: [11, -3, 'o'],
   wartungsplan: [7, 1.2, 'l'], wartung_durchfuehrung: [7, 2.4, 'l'], stoermeldung_foto: [10.5, 1, 'o'],
   person: [8, 4, 'uu'], wartungsauftrag: [14, 4, 'r'], auftrag_verlauf: [11, 2, 'u'], nachricht: [11, 6, 'o'], techniker: [5, 7, 'u'],
+  schichtplan: [2, 7, 'u'],
 };
 // Verlauf jeder Strecke: Zwischenpunkte von der verweisenden Tabelle zum Ziel (ohne Anfang und Ende)
 // und seitlicher Versatz in Pixeln für Strecken, die ein Stück gemeinsam fahren.
@@ -30,6 +31,7 @@ const ROUTEN = {
   'person.standort_id': { ueber: [[4, 4], [2, 2]], versatz: -5 },
   'techniker.standort_id': { ueber: [[2, 4]], versatz: 5 },
   'person.techniker_id': {},
+  'schichtplan.techniker_id': {},
   'wartungsauftrag.techniker_id': { ueber: [[14, 7]] },
   'wartungsauftrag.zugewiesen_von': {},
   'wartungsauftrag.stoermeldung_id': {},
@@ -50,7 +52,7 @@ const GRUPPEN = [
   { id: 'orte', name: T('Werke & Maschinen'), tabellen: ['land', 'standort', 'gebaeude', 'maschine'] },
   { id: 'stoerung', name: T('Störungen & Aufträge'), tabellen: ['stoermeldung', 'wartungsauftrag', 'auftrag_verlauf', 'stoermeldung_foto'] },
   { id: 'wartung', name: T('Wartung'), tabellen: ['wartungsplan', 'wartung_durchfuehrung'] },
-  { id: 'personen', name: T('Personen'), tabellen: ['techniker', 'person', 'nachricht'] },
+  { id: 'personen', name: T('Personen'), tabellen: ['techniker', 'schichtplan', 'person', 'nachricht'] },
   { id: 'material', name: T('Ersatzteile'), tabellen: ['ersatzteil', 'auftrag_ersatzteil', 'bestellung', 'lagerbestand'] },
 ];
 const gruppeVon = (name) => GRUPPEN.find((g) => g.tabellen.includes(name))?.id ?? 'sonst';

@@ -27,6 +27,7 @@ const ENTSPRICHT = {
   'pruefen-speichern': 'eingaben-pruefen', 'eingaben-pruefen': 'pruefen-speichern', 'meldung-speichern': 'pruefen-speichern',
   'techniker-benachrichtigen': 'zuweisung-speichern', 'zuweisung-speichern': 'techniker-benachrichtigen',
   'stoerung-an-maschine': 'qr-scannen', meldeweg: 'stoerung-bemerkt',
+  'techniker-vorgeschlagen': 'techniker-vorschlagen',
 };
 const RAND = 24;          // Abstand in der Gesamtansicht
 const ZOOM_MAX = 1.8;

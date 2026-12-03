@@ -1,8 +1,9 @@
 /**
  * app/prozess/ablauf.js – Szenen der Ablauf-Animation („Ablauf“ auf der Seite Prozessmodelle)
  *
- * Der Störungsprozess als kleiner Film in 13 Szenen: Maschine fällt aus → Maschine erfassen
- * (Webseite oder QR-Code) → beschreiben → prüfen → speichern → zuweisen → Chat → Reparatur
+ * Der Störungsprozess als kleiner Film in 14 Szenen: Maschine fällt aus → Maschine erfassen
+ * (Webseite oder QR-Code) → beschreiben → prüfen → speichern → Techniker vorschlagen (Schichtplan)
+ * → zuweisen → Chat → Reparatur
  * beginnen → beheben → Teil buchen → ggf. bestellen → abschließen → behoben.
  *
  * Jede Szene nennt die Elemente aus EPK und BPMN (IDs aus modelle.js), die sie zeigt – in der
@@ -55,9 +56,16 @@ export const SZENEN = [
     epk: ['E5'], bpmn: ['T4'],
   },
   {
-    id: 'zuweisen', dauer: 6500,
+    id: 'vorschlagen', dauer: 8000,
+    titel: T('Techniker vorschlagen'),
+    text: T('PitStop 01 liest den Schichtplan des Werks (Ortszeit) und sortiert die Techniker: zuerst wer gerade Dienst hat, dann wessen Qualifikation zur Ursache passt, dann wer weniger offene Aufträge hat. Der Erste wird empfohlen.'),
+    rollen: ['System'], daten: ['schichtplan', 'techniker', 'wartungsauftrag'],
+    epk: ['F4', 'E5v'], bpmn: ['T4v'],
+  },
+  {
+    id: 'zuweisen', dauer: 7000,
     titel: T('Techniker zuweisen'),
-    text: T('Die Schichtleitung wählt einen Techniker des Werks. Alternativ übernimmt die Instandhaltung den Auftrag selbst mit „Mir zuweisen“. Status: „zugewiesen“.'),
+    text: T('Die Schichtleitung sieht unter „Aufträge“ die Liste „Nicht zugewiesen“ und weist die Empfehlung mit einem Klick zu – oder wählt unter „Andere …“ einen anderen Techniker. Die Instandhaltung kann mit „Mir zuweisen“ selbst übernehmen. Status: „zugewiesen“.'),
     rollen: ['Schichtleitung', 'Instandhaltung'], daten: ['techniker', 'wartungsauftrag', 'auftrag_verlauf'],
     epk: ['F5', 'E6'], bpmn: ['T5'],
   },

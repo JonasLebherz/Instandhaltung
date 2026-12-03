@@ -12,6 +12,10 @@
  *
  * Es werden nicht alle (über 1.000) Meldungen auf einmal geladen: Die Seite bliebe sonst lang und langsam.
  * COUNT(*) OVER () liefert trotzdem die Gesamtzahl für die Überschrift.
+ *
+ * Oben die Karte „Nicht zugewiesen“ (NichtZugewiesen.js): Aufträge ohne Techniker mit der
+ * empfohlenen Person aus dem Schichtplan (lib/zuweisung.js). Nicht für die Rolle Produktion;
+ * mit gewählter Person nur ihr Werk, sonst gilt die Ansicht aus dem Konto.
  */
 import Link from 'next/link';
 import Auswahl from '@/components/Auswahl';
@@ -24,6 +28,10 @@ import { datumZeit, zahl } from '@/lib/format';
 import { StatusPill, PrioritaetPill } from '@/components/Pills';
 import { uebersetzer, seitentitel } from '@/lib/sprache/server';
 import { gross } from '@/lib/sprache';
+import { aktuellePerson, darfBearbeiten } from '@/lib/person';
+import { technikerMitPlan } from '@/lib/zuweisungDaten';
+import { rangfolge } from '@/lib/zuweisung';
+import NichtZugewiesen from './NichtZugewiesen';
 
 export const dynamic = 'force-dynamic';
 export const generateMetadata = () => seitentitel('Aufträge');
@@ -59,14 +67,21 @@ export default async function AuftraegeSeite({ searchParams }) {
   const bedingungStatus = filter.status === 'offen' ? sql`w.status <> 'erledigt'`
     : filter.status ? sql`w.status = ${filter.status}` : sql`TRUE`;
   // Ohne eigenen Standort-Filter gilt die Ansicht aus dem Konto (Land/Werk, Standard: alle)
-  const bedingungStandort = filter.standort ? sql`g.standort_id = ${Number(filter.standort)}` : ansichtBedingung(await ansichtAusCookie());
+  const ansicht = ansichtBedingung(await ansichtAusCookie());
+  const bedingungStandort = filter.standort ? sql`g.standort_id = ${Number(filter.standort)}` : ansicht;
   const bedingungMaschine = filter.maschine ? sql`s.maschine_id = ${Number(filter.maschine)}` : sql`TRUE`;
   const bedingungPrio = filter.prioritaet ? sql`s.prioritaet = ${filter.prioritaet}` : sql`TRUE`;
   // ILIKE = Groß-/Kleinschreibung egal; % und _ aus der Eingabe werden als normale Zeichen behandelt
   const suchmuster = `%${filter.suche.replace(/[\\%_]/g, (z) => `\\${z}`)}%`;
   const bedingungSuche = filter.suche ? sql`s.beschreibung ILIKE ${suchmuster}` : sql`TRUE`;
 
-  const [standorte, maschinen, auftraege] = await Promise.all([
+  // Person vorab (eine Abfrage), damit unten höchstens 4 Abfragen gleichzeitig laufen
+  const person = await aktuellePerson();
+  const zuweisen = darfBearbeiten(person);
+  // „Nicht zugewiesen“: mit Person nur ihr Werk, sonst die Ansicht aus dem Konto
+  const bedingungZuweisen = person?.standort_id ? sql`g.standort_id = ${person.standort_id}` : ansicht;
+
+  const [standorte, maschinen, auftraege, ohneTechniker] = await Promise.all([
     sql`SELECT id, name FROM standort ORDER BY name`,
     // Maschinen für die Auswahl – gruppiert nach Standort (siehe <optgroup> unten)
     sql`
@@ -88,7 +103,28 @@ export default async function AuftraegeSeite({ searchParams }) {
       WHERE ${bedingungStatus} AND ${bedingungStandort} AND ${bedingungMaschine} AND ${bedingungPrio} AND ${bedingungSuche}
       ORDER BY s.zeitpunkt DESC
       LIMIT ${anzahl}`,
+    // Noch nicht zugewiesene Aufträge (neueste zuerst, höchstens 20)
+    zuweisen ? sql`
+      SELECT w.id AS auftrag_id, s.zeitpunkt, s.beschreibung, s.ursache_kategorie::text AS ursache, s.prioritaet,
+             m.bezeichnung AS maschine, m.anlagennummer, g.kuerzel AS gebaeude,
+             st.id AS standort_id, st.stadt, st.land_kuerzel AS land
+      FROM wartungsauftrag w
+      JOIN stoermeldung s ON s.id = w.stoermeldung_id
+      JOIN maschine m     ON m.id = s.maschine_id
+      JOIN gebaeude g     ON g.id = m.gebaeude_id
+      JOIN standort st    ON st.id = g.standort_id
+      WHERE w.status = 'gemeldet' AND w.techniker_id IS NULL AND ${bedingungZuweisen}
+      ORDER BY s.prioritaet DESC, s.zeitpunkt DESC
+      LIMIT 20` : [],
   ]);
+
+  // Empfehlung je Auftrag: Techniker des Werks mit Schichtplan, in Rangfolge (Erster = empfohlen)
+  const techniker = await technikerMitPlan([...new Set(ohneTechniker.map((a) => a.standort_id))]);
+  const jetzt = new Date();
+  const nichtZugewiesen = ohneTechniker.map((a) => ({
+    ...a,
+    techniker: rangfolge(techniker.filter((x) => x.standort_id === a.standort_id), a, a.ursache, jetzt),
+  }));
   const gesamt = auftraege[0]?.gesamt ?? 0;
   // Adresse für „Weitere anzeigen“: dieselben Filter, 50 Zeilen mehr
   const weiter = new URLSearchParams(Object.entries(filter).filter(([, wert]) => wert !== ''));
@@ -110,8 +146,10 @@ export default async function AuftraegeSeite({ searchParams }) {
         <Link href="/melden" className="btn btn-primary"><i className="bi bi-plus-lg" aria-hidden="true" /> {t('Neue Störung melden')}</Link>
       </div>
 
+      {nichtZugewiesen.length > 0 && <NichtZugewiesen auftraege={nichtZugewiesen} zurueck="/auftraege" />}
+
       {/* Filterleiste: ein normales GET-Formular – funktioniert auch ohne JavaScript */}
-      <form method="get" className="karte" style={{ '--i': 0 }}>
+      <form method="get" className="karte" style={{ '--i': 1 }}>
         <div className="filterleiste">
           <div style={{ flexBasis: 240 }}>
             <label htmlFor="f-suche" className="form-label">{t('Suche')}</label>
@@ -149,7 +187,7 @@ export default async function AuftraegeSeite({ searchParams }) {
       </form>
 
       {/* Ergebnisliste */}
-      <section className="karte" style={{ '--i': 1 }}>
+      <section className="karte" style={{ '--i': 2 }}>
         {auftraege.length === 0 ? (
           <p className="leer"><i className="bi bi-search text-leise" />{t('Keine Meldungen gefunden. Passe die Filter an oder setze sie zurück.')}</p>
         ) : (

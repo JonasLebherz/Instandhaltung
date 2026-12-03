@@ -1113,6 +1113,81 @@ a.karte:hover {
 .hinweis-hinweis { background: var(--orange-bg); color: var(--orange); }
 .hinweis-fehler  { background: var(--rot-bg);    color: var(--rot); }
 
+/* ---------- Aufträge: „Nicht zugewiesen“ mit Empfehlung aus dem Schichtplan ---------- */
+.nz-liste, .nz-techniker { list-style: none; margin: 0; padding: 0; }
+.nz-zeile {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 8px 20px;
+    align-items: center;
+    padding: 14px 0;
+    border-top: 1px solid var(--linie);
+}
+.nz-zeile:first-child { border-top: 0; padding-top: 4px; }
+.nz-stoerung { display: flex; gap: 12px; align-items: flex-start; min-width: 0; }
+.nz-stoerung .pill { margin-top: 2px; }
+.nz-text { min-width: 0; }
+.nz-maschine { font-weight: 600; color: var(--text); text-decoration: none; }
+.nz-maschine:hover { color: var(--akzent); }
+.nz-empfehlung { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+.nz-person { display: flex; flex-direction: column; min-width: 0; }
+.nz-name { font-weight: 600; display: inline-flex; align-items: center; gap: 8px; }
+.nz-grund { overflow-wrap: anywhere; }
+/* „Empfohlen“: kleine Überschrift über dem Namen, ruhig (keine Akzentfarbe – nicht bedienbar) */
+.nz-marke { font-size: .75rem; color: var(--text-leise); font-weight: 600; }
+.nz-marke.klein-marke { font-weight: 500; padding: 1px 8px; border-radius: 980px; background: var(--gruen-bg); color: var(--gruen); }
+.nz-knoepfe { display: flex; gap: 8px; flex-shrink: 0; }
+.zuweisen-form { margin: 0; }
+/* Auftragsseite: Empfehlung unter dem Feld „Techniker“ */
+.empfehlung-zeile { display: flex; justify-content: space-between; align-items: baseline; gap: 8px 12px; flex-wrap: wrap; margin-top: 8px; font-size: .875rem; }
+.empfehlung-text { min-width: 0; }
+.zuweisen-haupt i { color: var(--akzent); }
+/* Aufgeklappte Liste „Andere …“: alle Techniker des Werks */
+.nz-techniker {
+    grid-column: 1 / -1;
+    border: 1px solid var(--linie);
+    border-radius: var(--radius-feld);
+    background: var(--karte-solid);
+    padding: 4px 12px;
+}
+.nz-tech {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 12px;
+    align-items: center;
+    padding: 8px 0;
+    border-top: 1px solid var(--linie);
+}
+.nz-tech:first-child { border-top: 0; }
+@media (max-width: 900px) {
+    .nz-zeile { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+    .nz-empfehlung { flex-direction: column; align-items: stretch; }
+    .nz-tech { grid-template-columns: 1fr auto; }
+    .nz-tech .zuweisen-form { grid-column: 1 / -1; }
+}
+
+/* ---------- Mitarbeiter: Schichtplan ---------- */
+.schichtplan-werkzeug { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.schichtplan-werkzeug .auswahl { min-width: 200px; }
+.schichtplan-tabelle th.schichtplan-tag, .schichtplan-tabelle td.schichtplan-zelle { text-align: center; white-space: nowrap; }
+.schichtplan-tabelle .heute { background: var(--fuellung); }
+.schichtplan-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.dienst-punkt { width: 8px; height: 8px; border-radius: 50%; background: var(--gruen); flex-shrink: 0; }
+.schicht-marke {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 26px; height: 24px; padding: 0 6px; border-radius: 6px;
+    font-size: .8rem; font-weight: 700;
+}
+.schicht-frueh { background: var(--orange-bg); color: var(--orange); }
+.schicht-spaet { background: var(--blau-bg); color: var(--blau); }
+.schicht-nacht { background: var(--lila-bg); color: var(--lila); }
+.schicht-urlaub { background: var(--grau-bg); color: var(--grau); }
+.schicht-frei { color: var(--text-leise); }
+.schichtplan-legende { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+.schichtplan-legende .schicht-marke { min-width: 22px; height: 20px; font-size: .75rem; }
+
 /* ---------- Detailangaben (Auftrag bearbeiten) ---------- */
 
 .details { display: grid; grid-template-columns: max-content 1fr; gap: 10px 24px; margin: 0; }
@@ -3356,9 +3431,17 @@ html[data-leiste="zu"] .leiste-kbd { display: none; }
     --ab-gelaende: #25321f; --ab-halle: #3d434b; --ab-karton: #9a7a48; --ab-rauch: rgba(210, 210, 220, .28);
 }
 
-.ab-buehne { border: 1px solid var(--linie); border-radius: var(--radius-feld); background: var(--pm-grund); overflow: hidden; outline: none; }
+/* Zwei gleich große Spalten: links die Animation, rechts das Modell (gleiche Höhe), darunter Text und Elemente */
+.ab-raster { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+@media (max-width: 1199.98px) { .ab-raster { grid-template-columns: minmax(0, 1fr); } }
+.ab-buehne, .ab-modell { border: 1px solid var(--linie); border-radius: var(--radius-feld); background: var(--pm-grund); overflow: hidden; outline: none; }
+.ab-modell .ab-kopf { justify-content: space-between; }
+.ab-mini { aspect-ratio: 16 / 9; width: 100%; }
+.ab-info { margin-top: 16px; }
+.ab-info h3 { font-size: 1.15rem; font-weight: 600; letter-spacing: -.01em; margin-bottom: 10px; }
+.ab-info p { line-height: 1.5; margin-bottom: 14px; }
 .ab-buehne:focus-visible { box-shadow: 0 0 0 3px var(--akzent-ring); }
-.ab-kopf { display: flex; align-items: center; gap: 10px; padding: 12px 16px 0; }
+.ab-kopf { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 8px 12px 0 16px; }
 .ab-nummer { font-size: .8rem; font-weight: 700; font-variant-numeric: tabular-nums; background: var(--text); color: var(--karte-solid);
     border-radius: 6px; padding: 2px 7px; }
 .ab-titel-text { font-weight: 600; }
@@ -3378,14 +3461,12 @@ html[data-leiste="zu"] .leiste-kbd { display: none; }
 .ab-raster .pm-leiste .pm-zaehler { flex: 1; }
 
 /* Rechts: kleines Modell, Szene, Elemente */
-.ab-mini-kopf { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
-.ab-mini-kopf .pm-art { margin: 0; }
-.ab-mini-schalter button { font-size: .8rem; padding: 3px 10px; }
-.ab-mini { height: 210px; border: 1px solid var(--linie); border-radius: var(--radius-feld); background: var(--pm-grund); overflow: hidden; margin-bottom: 14px; }
+.ab-mini-schalter { flex: 0 0 auto; width: auto; }
+.ab-mini-schalter button { font-size: .8rem; padding: 3px 10px; flex: 0 0 auto; }
 .ab-mini .pm-knoten { transition: opacity .3s; }
 .ab-mini .pm-knoten:not(.in-szene):not(.pm-pool-knoten) { opacity: .4; }
 .ab-mini .pm-knoten.erledigt .pm-form { stroke: var(--text-leise); stroke-width: 2.2; }
-.ab-elemente { list-style: none; padding: 0; margin: 0 0 14px; display: flex; flex-direction: column; gap: 3px; }
+.ab-elemente { list-style: none; padding: 0; margin: 0 0 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 3px 8px; }
 .ab-element { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border: 1px solid transparent;
     border-radius: 8px; padding: 6px 8px; color: var(--text); font: inherit; font-size: .875rem; line-height: 1.3; transition: background .2s, border-color .2s; }
 .ab-element:hover { background: var(--fuellung); }
@@ -3452,6 +3533,17 @@ html[data-leiste="zu"] .leiste-kbd { display: none; }
 .ab-pill-lila { fill: var(--lila-bg); stroke: var(--lila); }
 .ab-pill-orange { fill: var(--orange-bg); stroke: var(--orange); }
 .ab-pill-gruen { fill: var(--gruen-bg); stroke: var(--gruen); }
+.ab-pill-rot { fill: var(--rot-bg); stroke: var(--rot); }
+/* Szene „Techniker vorschlagen“: Schichtplan wie auf der Seite Mitarbeiter */
+.ab-heute { fill: var(--fuellung); }
+.ab-schicht-frueh { fill: var(--orange-bg); }
+.ab-schicht-spaet { fill: var(--blau-bg); }
+.ab-schicht-nacht { fill: var(--lila-bg); }
+.ab-schicht-urlaub { fill: var(--grau-bg); }
+.ab-schicht-text { font-size: 11.5px; font-weight: 700; fill: var(--text); }
+.ab-dienst { fill: var(--gruen); }
+.ab-regel-nr { fill: var(--akzent-flaeche); }
+.ab-regel-nr-text { font-size: 11.5px; font-weight: 700; fill: var(--akzent-text); }
 .ab-pill { stroke-width: 1; }
 .ab-pill-text { font-size: 11.5px; font-weight: 600; fill: var(--text); }
 .ab-haken-gut { fill: var(--gruen); }
@@ -3572,27 +3664,27 @@ html[data-leiste="zu"] .leiste-kbd { display: none; }
   width: 100%; max-width: 210mm; min-height: 297mm; margin: 0 auto 24px; padding: 12mm 13mm; background: #fff; color: #1d1d1f;
   box-shadow: 0 1px 3px rgba(0, 0, 0, .12), 0 6px 24px rgba(0, 0, 0, .08); font-size: 10pt; line-height: 1.4; }
 .auftragsblatt .qr-code { --qr-hell: #fff; --qr-dunkel: #000; }
-.ab-kopf { display: grid; grid-template-columns: auto 1fr auto; gap: 8mm; align-items: center; padding-bottom: 4mm; border-bottom: 1.2mm solid var(--ab-linie); margin-bottom: 5mm; }
-.ab-marke { display: flex; align-items: center; gap: 2.5mm; font-weight: 700; font-size: 12pt; }
-.ab-art { font-size: 9pt; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--ab-leise); }
-.ab-nr { font-size: 22pt; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.ab-klein { font-size: 8pt; color: var(--ab-leise); }
-.ab-qr { display: flex; flex-direction: column; align-items: center; gap: 1mm; width: 28mm; text-align: center; font-size: 7pt; color: var(--ab-leise); }
-.ab-qr .qr-code { width: 26mm; height: 26mm; }
-.ab-abschnitt { margin-bottom: 5mm; break-inside: avoid; }
-.ab-abschnitt h2 { font-size: 9pt; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 2mm; padding-bottom: 1mm; border-bottom: .3mm solid var(--ab-linie); }
-.ab-zwei { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
-.ab-felder { display: grid; grid-template-columns: max-content 1fr; gap: 1mm 4mm; margin: 0; }
-.ab-felder dt { font-weight: 500; color: var(--ab-leise); }
-.ab-felder dd { margin: 0; }
-.ab-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-.ab-prio { font-weight: 700; }
-.ab-prio::before { content: ''; display: inline-block; width: 2.4mm; height: 2.4mm; border-radius: 50%; margin-right: 1.5mm; background: #888; vertical-align: 0; }
-.ab-prio-hoch::before { background: #c4281c; } .ab-prio-mittel::before { background: #d07000; } .ab-prio-niedrig::before { background: #0060c0; }
-.ab-beschreibung { margin-top: 3mm; padding: 2.5mm 3mm; border: .3mm solid var(--ab-fein); border-left: 1mm solid var(--ab-linie); white-space: pre-line; }
-.ab-figur { margin: 0; display: flex; flex-direction: column; gap: 1.5mm; }
-.ab-figur figcaption { font-size: 7.5pt; color: var(--ab-leise); }
-.ab-lage .zeichnung { height: 55mm; }
+.auftragsblatt .ab-kopf { display: grid; grid-template-columns: auto 1fr auto; gap: 8mm; align-items: center; padding-bottom: 4mm; border-bottom: 1.2mm solid var(--ab-linie); margin-bottom: 5mm; }
+.auftragsblatt .ab-marke { display: flex; align-items: center; gap: 2.5mm; font-weight: 700; font-size: 12pt; }
+.auftragsblatt .ab-art { font-size: 9pt; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--ab-leise); }
+.auftragsblatt .ab-nr { font-size: 22pt; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.auftragsblatt .ab-klein { font-size: 8pt; color: var(--ab-leise); }
+.auftragsblatt .ab-qr { display: flex; flex-direction: column; align-items: center; gap: 1mm; width: 28mm; text-align: center; font-size: 7pt; color: var(--ab-leise); }
+.auftragsblatt .ab-qr .qr-code { width: 26mm; height: 26mm; }
+.auftragsblatt .ab-abschnitt { margin-bottom: 5mm; break-inside: avoid; }
+.auftragsblatt .ab-abschnitt h2 { font-size: 9pt; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 2mm; padding-bottom: 1mm; border-bottom: .3mm solid var(--ab-linie); }
+.auftragsblatt .ab-zwei { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+.auftragsblatt .ab-felder { display: grid; grid-template-columns: max-content 1fr; gap: 1mm 4mm; margin: 0; }
+.auftragsblatt .ab-felder dt { font-weight: 500; color: var(--ab-leise); }
+.auftragsblatt .ab-felder dd { margin: 0; }
+.auftragsblatt .ab-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.auftragsblatt .ab-prio { font-weight: 700; }
+.auftragsblatt .ab-prio::before { content: ''; display: inline-block; width: 2.4mm; height: 2.4mm; border-radius: 50%; margin-right: 1.5mm; background: #888; vertical-align: 0; }
+.auftragsblatt .ab-prio-hoch::before { background: #c4281c; } .ab-prio-mittel::before { background: #d07000; } .ab-prio-niedrig::before { background: #0060c0; }
+.auftragsblatt .ab-beschreibung { margin-top: 3mm; padding: 2.5mm 3mm; border: .3mm solid var(--ab-fein); border-left: 1mm solid var(--ab-linie); white-space: pre-line; }
+.auftragsblatt .ab-figur { margin: 0; display: flex; flex-direction: column; gap: 1.5mm; }
+.auftragsblatt .ab-figur figcaption { font-size: 7.5pt; color: var(--ab-leise); }
+.auftragsblatt .ab-lage .zeichnung { height: 55mm; }
 .zeichnung { width: 100%; height: 48mm; display: block; }
 .zeichnung .z-gelaende { fill: #f4f4f5; stroke: #1d1d1f; stroke-width: 1; stroke-dasharray: 4 3; }
 .zeichnung .z-flaeche, .zeichnung .z-maschine { fill: #fff; stroke: #1d1d1f; stroke-width: .8; }
@@ -3609,27 +3701,27 @@ html[data-leiste="zu"] .leiste-kbd { display: none; }
 .zeichnung .z-text { fill: #1d1d1f; font-family: inherit; font-weight: 500; }
 .zeichnung .z-text-leise { fill: #6b6b70; font-weight: 400; }
 .zeichnung .z-text-ziel { font-weight: 700; paint-order: stroke; stroke: #fff; stroke-width: .25em; }
-.ab-checkliste { list-style: none; margin: 0; padding: 0; }
-.ab-checkliste li { display: flex; gap: 2.5mm; align-items: flex-start; padding: 1.1mm 0; border-bottom: .2mm solid var(--ab-fein); }
-.ab-kasten { flex: none; width: 3.6mm; height: 3.6mm; margin-top: .4mm; border: .35mm solid #000; display: grid; place-items: center; font-size: 8pt; line-height: 1; font-weight: 700; }
-.ab-tabelle { width: 100%; border-collapse: collapse; }
-.ab-tabelle th { text-align: left; font-weight: 500; color: var(--ab-leise); border-bottom: .3mm solid var(--ab-linie); padding: 1mm 0; }
-.ab-tabelle td { border-bottom: .2mm solid var(--ab-fein); padding: 1.2mm 0; height: 6.5mm; }
-.ab-tabelle .ab-menge { text-align: right; width: 18mm; font-variant-numeric: tabular-nums; }
-.ab-linien { display: grid; gap: 7mm; padding-top: 6mm; }
-.ab-linien i { display: block; border-bottom: .2mm solid #8e8e93; }
-.ab-zeiten { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6mm; margin-top: 5mm; }
-.ab-zeiten div { display: flex; flex-direction: column; gap: 1mm; }
-.ab-zeiten span, .ab-unterschriften span { font-size: 7.5pt; color: var(--ab-leise); }
-.ab-zeiten b { display: block; min-height: 6mm; border-bottom: .3mm solid var(--ab-linie); font-weight: 500; }
-.ab-janein { white-space: pre; }
-.ab-unterschriften { display: grid; grid-template-columns: 1fr 1fr; gap: 12mm; margin-top: 12mm; }
-.ab-unterschriften div { display: flex; flex-direction: column; gap: 1mm; }
-.ab-unterschriften i { display: block; height: 10mm; border-bottom: .3mm solid var(--ab-linie); }
-.ab-fuss { display: flex; justify-content: space-between; margin-top: 6mm; padding-top: 2mm; border-top: .2mm solid var(--ab-fein); font-size: 7.5pt; color: var(--ab-leise); }
+.auftragsblatt .ab-checkliste { list-style: none; margin: 0; padding: 0; }
+.auftragsblatt .ab-checkliste li { display: flex; gap: 2.5mm; align-items: flex-start; padding: 1.1mm 0; border-bottom: .2mm solid var(--ab-fein); }
+.auftragsblatt .ab-kasten { flex: none; width: 3.6mm; height: 3.6mm; margin-top: .4mm; border: .35mm solid #000; display: grid; place-items: center; font-size: 8pt; line-height: 1; font-weight: 700; }
+.auftragsblatt .ab-tabelle { width: 100%; border-collapse: collapse; }
+.auftragsblatt .ab-tabelle th { text-align: left; font-weight: 500; color: var(--ab-leise); border-bottom: .3mm solid var(--ab-linie); padding: 1mm 0; }
+.auftragsblatt .ab-tabelle td { border-bottom: .2mm solid var(--ab-fein); padding: 1.2mm 0; height: 6.5mm; }
+.auftragsblatt .ab-tabelle .ab-menge { text-align: right; width: 18mm; font-variant-numeric: tabular-nums; }
+.auftragsblatt .ab-linien { display: grid; gap: 7mm; padding-top: 6mm; }
+.auftragsblatt .ab-linien i { display: block; border-bottom: .2mm solid #8e8e93; }
+.auftragsblatt .ab-zeiten { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6mm; margin-top: 5mm; }
+.auftragsblatt .ab-zeiten div { display: flex; flex-direction: column; gap: 1mm; }
+.auftragsblatt .ab-zeiten span, .auftragsblatt .ab-unterschriften span { font-size: 7.5pt; color: var(--ab-leise); }
+.auftragsblatt .ab-zeiten b { display: block; min-height: 6mm; border-bottom: .3mm solid var(--ab-linie); font-weight: 500; }
+.auftragsblatt .ab-janein { white-space: pre; }
+.auftragsblatt .ab-unterschriften { display: grid; grid-template-columns: 1fr 1fr; gap: 12mm; margin-top: 12mm; }
+.auftragsblatt .ab-unterschriften div { display: flex; flex-direction: column; gap: 1mm; }
+.auftragsblatt .ab-unterschriften i { display: block; height: 10mm; border-bottom: .3mm solid var(--ab-linie); }
+.auftragsblatt .ab-fuss { display: flex; justify-content: space-between; margin-top: 6mm; padding-top: 2mm; border-top: .2mm solid var(--ab-fein); font-size: 7.5pt; color: var(--ab-leise); }
 @media (max-width: 767.98px) {
   .auftragsblatt { padding: 16px; min-height: 0; font-size: .85rem; }
-  .ab-kopf, .ab-zwei, .ab-zeiten, .ab-unterschriften { grid-template-columns: 1fr; }
+  .auftragsblatt .ab-kopf, .auftragsblatt .ab-zwei, .auftragsblatt .ab-zeiten, .auftragsblatt .ab-unterschriften { grid-template-columns: 1fr; }
 }
 /* Eigene Druckseite nur für das Blatt (die QR-Etiketten behalten ihren Rand) */
 @page arbeitsauftrag { size: A4; margin: 8mm 11mm; }

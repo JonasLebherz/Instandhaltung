@@ -25,6 +25,7 @@ import { uebersetzer } from '@/lib/sprache/server';
 import { gross } from '@/lib/sprache';
 import { aktuellePerson, darfBearbeiten } from '@/lib/person';
 import { RollenAbzeichen } from '@/components/PersonWahl';
+import { rangfolge, zustandText, begruendung } from '@/lib/zuweisung';
 
 /** Ein Eintrag im Verlauf als Satz, z. B. "Claudia Richter hat Max Weber zugewiesen" */
 function verlaufText(eintrag, t) {
@@ -66,7 +67,7 @@ export default async function AuftragSeite({ params }) {
            m.id AS maschine_id, m.bezeichnung AS maschine, m.anlagennummer, m.typ::text AS typ, w.checkliste,
            (SELECT COALESCE(json_agg(f.id ORDER BY f.id), '[]') FROM stoermeldung_foto f WHERE f.stoermeldung_id = s.id) AS fotos,
            g.kuerzel AS gebaeude_kuerzel, g.bezeichnung AS gebaeude,
-           st.id AS standort_id, st.kuerzel AS standort_kuerzel, st.name AS standort
+           st.id AS standort_id, st.kuerzel AS standort_kuerzel, st.name AS standort, st.stadt, st.land_kuerzel AS land
     FROM wartungsauftrag w
     JOIN stoermeldung s ON s.id = w.stoermeldung_id
     JOIN maschine m     ON m.id = s.maschine_id
@@ -80,9 +81,15 @@ export default async function AuftragSeite({ params }) {
   // 5 Abfragen gleichzeitig (Obergrenze, siehe "Ladezeiten" in CLAUDE.md)
   const [techniker, ersatzteile, gebuchteTeile, verlauf, person] = await Promise.all([
     // Techniker des eigenen Standorts zuerst
+    // Für die Techniker vor Ort zusätzlich offene Aufträge und Schichtplan (für die Empfehlung)
     sql`
       SELECT t.id, t.name, t.qualifikation, t.schicht, (t.standort_id = ${auftrag.standort_id}) AS vor_ort,
-             COALESCE(st.name, ${t('ohne Standort')}) AS standort
+             COALESCE(st.name, ${t('ohne Standort')}) AS standort,
+             CASE WHEN t.standort_id = ${auftrag.standort_id} THEN
+               (SELECT count(*) FROM wartungsauftrag w WHERE w.techniker_id = t.id AND w.status <> 'erledigt')::int END AS offene,
+             CASE WHEN t.standort_id = ${auftrag.standort_id} THEN
+               (SELECT COALESCE(json_agg(json_build_object('datum', sp.datum::text, 'schicht', sp.schicht) ORDER BY sp.datum), '[]')
+                FROM schichtplan sp WHERE sp.techniker_id = t.id AND sp.datum BETWEEN current_date - 2 AND current_date + 9) END AS plan
       FROM techniker t LEFT JOIN standort st ON st.id = t.standort_id
       ORDER BY (t.standort_id = ${auftrag.standort_id}) DESC, st.name, t.name`,
     // Ersatzteile mit dem Bestand im Lager des Werks dieser Maschine
@@ -104,6 +111,15 @@ export default async function AuftragSeite({ params }) {
     aktuellePerson(),
   ]);
   const gesperrt = !darfBearbeiten(person);
+
+  // Empfehlung aus dem Schichtplan (lib/zuweisung.js): Techniker vor Ort in Rangfolge
+  const vorOrt = rangfolge(techniker.filter((x) => x.vor_ort), auftrag, auftrag.ursache_kategorie);
+  const technikerListe = [
+    ...vorOrt.map((x) => ({ ...x, zustandText: zustandText(x.zustand, t) })),
+    ...techniker.filter((x) => !x.vor_ort),
+  ];
+  const empfehlung = vorOrt[0] && !auftrag.techniker_id
+    ? { id: vorOrt[0].id, name: vorOrt[0].name, grund: begruendung(vorOrt[0], auftrag.ursache_kategorie, t) } : null;
 
   // Die Meldung selbst steht immer am Anfang des Verlaufs. Ältere Meldungen (vor der
   // Personenwahl) haben keinen Eintrag "gemeldet" – dann gilt der Name aus der Meldung.
@@ -195,7 +211,7 @@ export default async function AuftragSeite({ params }) {
           <Checkliste auftragId={auftragId} punkte={checklisteFuer(auftrag.typ)} erledigt={auftrag.checkliste}
                       gesperrt={gesperrt || auftrag.status === 'erledigt'} />
 
-          <BearbeitungsFormular auftragId={auftragId} techniker={techniker} startwerte={startwerte}
+          <BearbeitungsFormular auftragId={auftragId} techniker={technikerListe} startwerte={startwerte} empfehlung={empfehlung}
                                 person={person ? { rolle: person.rolle, techniker_id: person.techniker_id } : null} gesperrt={gesperrt} />
         </div>
 

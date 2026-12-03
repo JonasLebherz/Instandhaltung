@@ -156,6 +156,72 @@ export async function meldungAnlegen(vorherigerZustand, formular) {
 }
 
 /* =====================================================================
+ * Zuweisung festhalten: Verlaufseintrag „zugewiesen“ und Chat-Nachricht an den Techniker.
+ * Gemeinsam genutzt von auftragSpeichern (Auftragsseite) und auftragZuweisen (Liste
+ * „Nicht zugewiesen“). Läuft innerhalb der Transaktion des Aufrufers (tx).
+ * ================================================================== */
+async function zuweisungMelden(tx, auftragId, technikerId, personId, t) {
+  const [tech] = await tx`SELECT name FROM techniker WHERE id = ${technikerId}`;
+  await tx`INSERT INTO auftrag_verlauf (auftrag_id, person_id, aktion, details) VALUES (${auftragId}, ${personId}, 'zugewiesen', ${tech.name})`;
+  // Chat: Die zuweisende Person schreibt dem Techniker automatisch eine Nachricht mit dem Auftrag
+  // (nur mit gewählter Person und nicht an sich selbst – Nachrichten haben immer einen Absender)
+  const [empfaenger] = await tx`SELECT id FROM person WHERE techniker_id = ${technikerId}`;
+  if (personId && empfaenger && empfaenger.id !== personId) {
+    const [info] = await tx`
+      SELECT m.anlagennummer, m.bezeichnung, s.beschreibung FROM wartungsauftrag w
+      JOIN stoermeldung s ON s.id = w.stoermeldung_id JOIN maschine m ON m.id = s.maschine_id WHERE w.id = ${auftragId}`;
+    const text = t('Neuer Auftrag: {maschine} ({nummer}) – {beschreibung}', {
+      maschine: info.bezeichnung, nummer: info.anlagennummer,
+      beschreibung: info.beschreibung.length > 120 ? `${info.beschreibung.slice(0, 117)}…` : info.beschreibung,
+    });
+    await tx`INSERT INTO nachricht (von_id, an_id, text, auftrag_id) VALUES (${personId}, ${empfaenger.id}, ${text}, ${auftragId})`;
+  }
+}
+
+/* =====================================================================
+ * Auftrag mit einem Klick zuweisen (Aufträge → „Nicht zugewiesen“, Knopf „Zuweisen“)
+ *
+ * Nur für Aufträge im Status „gemeldet“ ohne Techniker, nur Techniker des Werks der Maschine.
+ * Setzt Techniker, Status „zugewiesen“ und „zugewiesen von“, schreibt Verlauf und Chat.
+ * Felder: auftrag_id, techniker_id, zurueck (Seite, auf die es danach zurückgeht)
+ * ================================================================== */
+export async function auftragZuweisen(formular) {
+  await benutzerPflicht();
+  const t = await uebersetzer();
+  const zurueck = /^\/auftraege(\?[\w=&%.-]*)?$/.test(feld(formular, 'zurueck')) ? feld(formular, 'zurueck') : '/auftraege';
+  const person = await aktuellePerson();
+  const auftragId = ganzzahl(feld(formular, 'auftrag_id'));
+  const technikerId = ganzzahl(feld(formular, 'techniker_id'));
+
+  let meldung = null;
+  if (!darfBearbeiten(person)) meldung = t('Die Rolle Produktion kann Störungen melden, aber keine Aufträge bearbeiten.');
+  const [auftrag] = !meldung && auftragId ? await sql`
+    SELECT w.id, w.techniker_id, w.status, g.standort_id FROM wartungsauftrag w
+    JOIN stoermeldung s ON s.id = w.stoermeldung_id JOIN maschine m ON m.id = s.maschine_id
+    JOIN gebaeude g ON g.id = m.gebaeude_id WHERE w.id = ${auftragId}` : [];
+  const [tech] = auftrag && technikerId ? await sql`SELECT id, name FROM techniker WHERE id = ${technikerId} AND standort_id = ${auftrag.standort_id}` : [];
+  if (!meldung && !auftrag) meldung = t('Der Auftrag wurde nicht gefunden.');
+  else if (!meldung && (auftrag.techniker_id !== null || auftrag.status !== 'gemeldet')) meldung = t('Der Auftrag ist schon zugewiesen.');
+  else if (!meldung && !tech) meldung = t('Der gewählte Techniker existiert nicht.');
+
+  if (meldung) {
+    await flash('fehler', meldung);
+    redirect(zurueck);
+  }
+
+  await sql.begin(async (tx) => {
+    await tx`
+      UPDATE wartungsauftrag SET techniker_id = ${tech.id}, status = 'zugewiesen', zugewiesen_von = ${person?.id ?? null}
+      WHERE id = ${auftrag.id}`;
+    await zuweisungMelden(tx, auftrag.id, tech.id, person?.id ?? null, t);
+  });
+
+  await flash('erfolg', t('Auftrag Nr. {n} an {name} zugewiesen.', { n: auftrag.id, name: tech.name }));
+  revalidatePath('/', 'layout');
+  redirect(zurueck);
+}
+
+/* =====================================================================
  * Auftrag speichern (Techniker, Status, Zeiten, Maßnahme)
  *
  * Regeln:
@@ -270,23 +336,7 @@ export async function auftragSpeichern(auftragId, vorherigerZustand, formular) {
           zugewiesen_von = ${neuerTechniker ? (technikerId === null ? null : person?.id ?? null) : sql`zugewiesen_von`}
       WHERE id = ${auftragId}`;
     const personId = person?.id ?? null;
-    if (neuerTechniker && technikerId !== null) {
-      const [tech] = await tx`SELECT name FROM techniker WHERE id = ${technikerId}`;
-      await tx`INSERT INTO auftrag_verlauf (auftrag_id, person_id, aktion, details) VALUES (${auftragId}, ${personId}, 'zugewiesen', ${tech.name})`;
-      // Chat: Die zuweisende Person schreibt dem Techniker automatisch eine Nachricht mit dem Auftrag
-      // (nur mit gewählter Person und nicht an sich selbst – Nachrichten haben immer einen Absender)
-      const [empfaenger] = await tx`SELECT id FROM person WHERE techniker_id = ${technikerId}`;
-      if (personId && empfaenger && empfaenger.id !== personId) {
-        const [info] = await tx`
-          SELECT m.anlagennummer, m.bezeichnung, s.beschreibung FROM wartungsauftrag w
-          JOIN stoermeldung s ON s.id = w.stoermeldung_id JOIN maschine m ON m.id = s.maschine_id WHERE w.id = ${auftragId}`;
-        const text = t('Neuer Auftrag: {maschine} ({nummer}) – {beschreibung}', {
-          maschine: info.bezeichnung, nummer: info.anlagennummer,
-          beschreibung: info.beschreibung.length > 120 ? `${info.beschreibung.slice(0, 117)}…` : info.beschreibung,
-        });
-        await tx`INSERT INTO nachricht (von_id, an_id, text, auftrag_id) VALUES (${personId}, ${empfaenger.id}, ${text}, ${auftragId})`;
-      }
-    }
+    if (neuerTechniker && technikerId !== null) await zuweisungMelden(tx, auftragId, technikerId, personId, t);
     if (neuerStatus) {
       await tx`INSERT INTO auftrag_verlauf (auftrag_id, person_id, aktion, details) VALUES (${auftragId}, ${personId}, 'status', ${status})`;
     }
@@ -936,6 +986,8 @@ export async function personAnlegen(vorherigerZustand, formular) {
       INSERT INTO techniker (standort_id, name, qualifikation, schicht) VALUES (${werk.id}, ${eingabe.name}, ${eingabe.qualifikation}, ${eingabe.schicht})
       RETURNING id` : [null];
     await tx`INSERT INTO person (name, rolle, standort_id, techniker_id) VALUES (${eingabe.name}, ${eingabe.rolle}, ${werk.id}, ${tech?.id ?? null})`;
+    // Schichtplan für ein Jahr nach denselben Regeln wie für alle (Funktion in supabase/schema.sql)
+    if (tech) await tx`SELECT schichtplan_fuellen(current_date, current_date + 365, ${tech.id})`;
   });
   await flash('erfolg', t('{name} angelegt.', { name: eingabe.name }));
   revalidatePath('/', 'layout');

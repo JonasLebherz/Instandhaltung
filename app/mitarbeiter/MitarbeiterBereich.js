@@ -11,6 +11,7 @@ import Auswahl from '@/components/Auswahl';
 import { RollenAbzeichen, ROLLEN } from '@/components/PersonWahl';
 import { zahl } from '@/lib/format';
 import { T } from '@/lib/sprache';
+import { ortsTag } from '@/lib/zuweisung';
 import Chat from './Chat';
 
 const SORTIERUNGEN = [
@@ -53,6 +54,13 @@ export default function MitarbeiterBereich({ personen, ich, startSuche = '' }) {
     }[sortierung]);
   // Für die Balken: höchste Zahl offener Aufträge
   const maxOffen = Math.max(1, ...personen.map((p) => p.offen));
+
+  // Schicht heute laut Schichtplan (Kalendertag am Standort) – „Heute frei“, wenn kein Eintrag
+  function heuteText(p) {
+    const heute = ortsTag(p).datum;
+    const eintrag = (p.plan ?? []).find((x) => x.datum === heute);
+    return eintrag ? t('Heute: {schicht}', { schicht: t(eintrag.schicht) }) : t('Heute frei');
+  }
 
   function schreiben(id) {
     setMit(id);
@@ -116,7 +124,7 @@ export default function MitarbeiterBereich({ personen, ich, startSuche = '' }) {
                           </span>
                         </div>
                       </td>
-                      <td className="d-none d-md-table-cell">{p.standort ?? '–'}{p.schicht && <small className="d-block text-leise">{t(p.schicht)}</small>}</td>
+                      <td className="d-none d-md-table-cell">{p.standort ?? '–'}{technik && <small className="d-block text-leise mitarbeiter-heute">{heuteText(p)}</small>}</td>
                       <td className="zahl">
                         {technik ? (
                           <span className="mitarbeiter-offen">

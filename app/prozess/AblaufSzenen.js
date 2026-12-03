@@ -524,39 +524,138 @@ function Speichern({ t }) {
   );
 }
 
+/* Schichtplan der Beispielszene (Mo–Fr, heute = Mittwoch): F/S/N = Früh-/Spät-/Nachtschicht, U = Urlaub */
+const BEISPIEL_PLAN = [
+  { name: 'M. Keller', plan: 'FFFFF' },
+  { name: 'S. Brandt', plan: 'FFFFF' },
+  { name: 'J. Wolf', plan: 'SSSSS' },
+  { name: 'A. Yilmaz', plan: 'UUUUU' },
+];
+const SCHICHT_ART = { F: 'frueh', S: 'spaet', N: 'nacht', U: 'urlaub' };
+
+/** Rangliste der Empfehlung: Name, Zustand (Pill), Zusatz, Pill-Farbe */
+function Rangzeile({ x, y, f, nr, name, zustand, zusatz, farbe, t }) {
+  return (
+    <Bei x={x} y={y}>
+      <Flug f={f} l={0.1} dx={40} dy={0}>
+        <rect x={0} y={0} width={262} height={36} rx={7} className="ab-zeile" />
+        <text x={12} y={23} className="ab-text ab-fett">{nr}</text>
+        <text x={30} y={16} className="ab-text ab-fett">{name}</text>
+        <text x={30} y={30} className="ab-klein ab-leise">{zusatz}</text>
+        <rect x={130} y={8} width={124} height={20} rx={10} className={`ab-pill ab-pill-${farbe}`} />
+        <text x={192} y={22} textAnchor="middle" className="ab-pill-text">{zustand}</text>
+      </Flug>
+    </Bei>
+  );
+}
+
+function Vorschlagen({ t }) {
+  const tage = [t('Mo'), t('Di'), t('Mi'), t('Do'), t('Fr')];
+  return (
+    <>
+      {/* Links: Schichtplan aus der Datenbank, heute hervorgehoben */}
+      <Karte x={16} y={24} w={300} h={208} />
+      <text x={32} y={50} className="ab-titel">{t('Schichtplan')}</text>
+      <Ein f={0.06}><text x={300} y={50} textAnchor="end" className="ab-klein ab-leise">{t('Ortszeit')} 10:24</text></Ein>
+      <Ein f={0.1}><rect x={202} y={60} width={34} height={164} rx={6} className="ab-heute" /></Ein>
+      {tage.map((tag, i) => <text key={tag} x={147 + i * 37} y={76} textAnchor="middle" className="ab-klein ab-leise">{tag}</text>)}
+      {BEISPIEL_PLAN.map((p, r) => (
+        <Bei key={p.name} x={32} y={88 + r * 34}>
+          <text x={0} y={18} className="ab-text">{p.name}</text>
+          {[...p.plan].map((z, i) => (
+            <g key={i}>
+              <rect x={102 + i * 37} y={4} width={26} height={22} rx={5} className={`ab-schicht ab-schicht-${SCHICHT_ART[z]}`} />
+              <text x={115 + i * 37} y={19.5} textAnchor="middle" className="ab-schicht-text">{t(`${z}|Schicht`)}</text>
+            </g>
+          ))}
+          {/* Wer jetzt Dienst hat, bekommt einen grünen Punkt */}
+          {r < 2 && <Pop f={0.24 + r * 0.04}><circle cx={-8} cy={14} r={4.5} className="ab-dienst" /></Pop>}
+        </Bei>
+      ))}
+
+      {/* Datenfluss zum Vorschlag */}
+      <Ein f={0.3}><Pfeil d="M318,128 H336" /></Ein>
+
+      {/* Rechts: Rangfolge, Erster = Empfehlung */}
+      <Karte x={340} y={24} w={286} h={208} />
+      <text x={354} y={50} className="ab-titel">{t('Vorschlag')}</text>
+      <Rangzeile x={352} y={64} f={0.5} nr="1" name="S. Brandt" zustand={t('Im Dienst bis {zeit}', { zeit: '14:00' })} zusatz={t('passt · 0 offen')} farbe="gruen" t={t} />
+      <Rangzeile x={352} y={104} f={0.42} nr="2" name="M. Keller" zustand={t('Im Dienst bis {zeit}', { zeit: '14:00' })} zusatz={t('2 offen')} farbe="gruen" t={t} />
+      <Rangzeile x={352} y={144} f={0.58} nr="3" name="J. Wolf" zustand={t('Heute ab {zeit}', { zeit: '14:00' })} zusatz={t('1 offen')} farbe="orange" t={t} />
+      <Rangzeile x={352} y={184} f={0.64} nr="4" name="A. Yilmaz" zustand={t('Urlaub')} zusatz={t('passt · 0 offen')} farbe="grau" t={t} />
+      <Pop f={0.74}>
+        <Bei x={544} y={36}>
+          <rect x={0} y={0} width={70} height={18} rx={9} className="ab-pill ab-pill-gruen" />
+          <text x={35} y={13} textAnchor="middle" className="ab-pill-text">{t('Empfohlen')}</text>
+        </Bei>
+      </Pop>
+
+      {/* Unten: die drei Regeln der Rangfolge */}
+      {[t('Im Dienst (Schichtplan)'), t('Qualifikation passt zur Ursache'), t('Wenige offene Aufträge')].map((regel, i) => (
+        <Ein key={regel} f={0.32 + i * 0.12}>
+          <Bei x={16 + i * 206} y={256}>
+            <rect x={0} y={0} width={198} height={40} rx={8} className="ab-chip" />
+            <circle cx={20} cy={20} r={11} className="ab-regel-nr" />
+            <text x={20} y={24.5} textAnchor="middle" className="ab-regel-nr-text">{i + 1}</text>
+            <text x={38} y={25} className="ab-klein ab-fett">{regel}</text>
+          </Bei>
+        </Ein>
+      ))}
+      <Ein f={0.82}><text x={320} y={330} textAnchor="middle" className="ab-text ab-fett">{t('Mechanischer Defekt')} · {t('Empfohlen')}: S. Brandt</text></Ein>
+    </>
+  );
+}
+
 function Zuweisen({ t }) {
   return (
     <>
       <path d="M0,320 H640" className="ab-boden" />
-      <Person x={84} y={320} rolle="schichtleitung" s={1.15} />
-      <Karte x={160} y={40} w={300} h={196} />
-      <text x={180} y={70} className="ab-titel">{t('Techniker')}</text>
-      {[['M. Keller', t('Elektrik')], ['S. Brandt', t('Mechanik')]].map(([name, quali], i) => (
-        <Bei key={name} x={180} y={88 + i * 44}>
-          <rect x={0} y={0} width={260} height={36} rx={7} className="ab-zeile" />
-          {i === 1 && <Ein f={0.42}><rect x={0} y={0} width={260} height={36} rx={7} className="ab-zeile gewaehlt" /></Ein>}
-          <circle cx={18} cy={18} r={10} className="ab-avatar" />
-          <text x={36} y={16} className="ab-text ab-fett">{name}</text>
-          <text x={36} y={30} className="ab-klein ab-leise">{quali}</text>
-          {i === 1 && <Pop f={0.46}><Haken x={238} y={18} r={9} /></Pop>}
+      <Person x={60} y={320} rolle="schichtleitung" s={1.15} />
+      {/* Liste „Nicht zugewiesen“ unter Aufträge */}
+      <Karte x={120} y={30} w={380} h={210} />
+      <text x={138} y={58} className="ab-titel">{t('Nicht zugewiesen')}</text>
+      <Bei x={138} y={74}>
+        <rect x={0} y={0} width={344} height={148} rx={8} className="ab-zeile" />
+        <rect x={12} y={12} width={50} height={20} rx={10} className="ab-pill ab-pill-rot" />
+        <text x={37} y={26} textAnchor="middle" className="ab-pill-text">{t('hoch')}</text>
+        <text x={72} y={26} className="ab-text ab-fett">ALB-H1-03</text>
+        <text x={152} y={26} className="ab-klein ab-leise">{t('Spindel blockiert')}</text>
+        <text x={12} y={58} className="ab-klein ab-leise">{t('Empfohlen')}</text>
+        <text x={12} y={76} className="ab-text ab-fett">S. Brandt</text>
+        <text x={12} y={92} className="ab-klein ab-leise">{t('Im Dienst bis {zeit}', { zeit: '14:00' })} · {t('passt')}</text>
+        {/* Knöpfe */}
+        <rect x={176} y={62} width={84} height={28} rx={8} className="ab-knopf-zweit" />
+        <text x={218} y={81} textAnchor="middle" className="ab-text">{t('Zuweisen')}</text>
+        <rect x={266} y={62} width={68} height={28} rx={8} className="ab-knopf-zweit" />
+        <text x={300} y={81} textAnchor="middle" className="ab-text">{t('Andere …')}</text>
+        {/* Status springt um */}
+        <Bei x={12} y={112}>
+          <Weg f={0.5}><Status x={0} y={0} status="gemeldet" t={t} /></Weg>
+          <Ein f={0.5}><Status x={0} y={0} status="zugewiesen" t={t} /></Ein>
         </Bei>
-      ))}
-      <Bei x={330} y={140}>
-        <Flug f={0.24} l={0.14} dx={-60} dy={-60}><Klick f={0.4} /><Zeiger /></Flug>
+        <Pop f={0.52}><Haken x={136} y={123} r={9} /></Pop>
+        <Ein f={0.54}><text x={150} y={127} className="ab-text">S. Brandt</text></Ein>
       </Bei>
-      <Bei x={180} y={194}>
-        <Weg f={0.6}><Status x={0} y={0} status="gemeldet" t={t} /></Weg>
-        <Ein f={0.6}><Status x={0} y={0} status="zugewiesen" t={t} /></Ein>
+      <Bei x={356} y={164}>
+        <Flug f={0.18} l={0.16} dx={80} dy={60}><Klick f={0.36} /><Zeiger /></Flug>
       </Bei>
 
-      {/* Alternative: Instandhaltung übernimmt selbst */}
-      <Ein f={0.74}>
-        <Person x={556} y={320} rolle="instandhaltung" s={1.15} />
-        <Bei x={496} y={156}>
+      {/* Alternativen: anderen Techniker wählen oder selbst übernehmen */}
+      <Ein f={0.66}>
+        <Pfeil d="M472,140 C520,140 520,96 540,96" alt />
+        <text x={576} y={88} textAnchor="middle" className="ab-klein ab-leise">{t('oder')}</text>
+        <Bei x={520} y={98}>
+          <rect x={0} y={0} width={112} height={26} rx={8} className="ab-chip" />
+          <text x={56} y={17} textAnchor="middle" className="ab-klein">{t('anderer Techniker')}</text>
+        </Bei>
+      </Ein>
+      <Ein f={0.76}>
+        <Person x={576} y={320} rolle="instandhaltung" s={1.15} />
+        <Bei x={516} y={160}>
           <rect x={0} y={0} width={120} height={30} rx={8} className="ab-knopf-zweit" />
           <text x={60} y={20} textAnchor="middle" className="ab-text">{t('Mir zuweisen')}</text>
         </Bei>
-        <text x={556} y={140} textAnchor="middle" className="ab-klein ab-leise">{t('oder')}</text>
+        <text x={576} y={150} textAnchor="middle" className="ab-klein ab-leise">{t('oder')}</text>
       </Ein>
     </>
   );
@@ -832,7 +931,7 @@ function Behoben({ t }) {
 
 const ZEICHNUNGEN = {
   stoerung: Stoerung, erfassen: Erfassen, beschreiben: Beschreiben, pruefen: Pruefen, speichern: Speichern,
-  zuweisen: Zuweisen, chat: Chat, beginnen: Beginnen, beheben: Beheben, teil: Teil, bestellen: Bestellen,
+  vorschlagen: Vorschlagen, zuweisen: Zuweisen, chat: Chat, beginnen: Beginnen, beheben: Beheben, teil: Teil, bestellen: Bestellen,
   abschliessen: Abschliessen, behoben: Behoben,
 };
 

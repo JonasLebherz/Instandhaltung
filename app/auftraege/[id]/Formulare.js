@@ -9,7 +9,9 @@
  * ".bind(null, auftragId)" gibt der Server-Aktion die Auftrags-ID mit.
  *
  * Arbeitet man als Techniker (Rolle Instandhaltung), gibt es den Knopf
- * „Mir zuweisen“. Als Person aus der Produktion ist das Formular gesperrt
+ * „Mir zuweisen“. Ist noch niemand zugewiesen, steht unter dem Feld die Empfehlung aus dem
+ * Schichtplan (lib/zuweisung.js) mit „Übernehmen“; die Techniker vor Ort stehen in derselben
+ * Rangfolge in der Auswahl, mit ihrem Zustand (im Dienst bis …, ab …). Als Person aus der Produktion ist das Formular gesperrt
  * (die Server-Aktion prüft das zusätzlich).
  */
 import { useActionState, useRef, useState } from 'react';
@@ -28,7 +30,7 @@ function jetztFuerInput() {
   return jetzt.toISOString().slice(0, 16);
 }
 
-export function BearbeitungsFormular({ auftragId, techniker, startwerte, person = null, gesperrt = false }) {
+export function BearbeitungsFormular({ auftragId, techniker, startwerte, empfehlung = null, person = null, gesperrt = false }) {
   const [zustand, aktion] = useActionState(auftragSpeichern.bind(null, auftragId), { fehler: {}, eingabe: startwerte });
   const { fehler, eingabe } = zustand;
   const endeRef = useRef(null);
@@ -51,6 +53,13 @@ export function BearbeitungsFormular({ auftragId, techniker, startwerte, person 
   const eigeneId = person?.rolle === 'Instandhaltung' && person.techniker_id ? String(person.techniker_id) : null;
   function mirZuweisen() {
     setTechnikerId(eigeneId);
+    if (status === 'gemeldet') setStatus('zugewiesen');
+    document.getElementById('techniker_id')?.focus();
+  }
+
+  // Empfehlung übernehmen: wie „Mir zuweisen“, nur mit dem empfohlenen Techniker
+  function empfehlungUebernehmen() {
+    setTechnikerId(String(empfehlung.id));
     if (status === 'gemeldet') setStatus('zugewiesen');
     document.getElementById('techniker_id')?.focus();
   }
@@ -90,11 +99,22 @@ export function BearbeitungsFormular({ auftragId, techniker, startwerte, person 
                    optionen={[
                      { wert: '', text: t('Noch nicht zugewiesen') },
                      { gruppe: t('Am Standort'), optionen: techniker.filter((x) => x.vor_ort)
-                       .map((x) => ({ wert: x.id, text: `${x.name} (${t(x.qualifikation)}, ${t(x.schicht)})` })) },
+                       .map((x) => ({ wert: x.id, text: `${x.name} (${t(x.qualifikation)}) – ${x.zustandText}` })) },
                      { gruppe: t('Andere Standorte'), optionen: techniker.filter((x) => !x.vor_ort)
                        .map((x) => ({ wert: x.id, text: `${x.name} – ${x.standort}` })) },
                    ]} />
           <Feldfehler fehler={fehler} name="techniker_id" />
+          {empfehlung && !gesperrt && String(technikerId ?? '') !== String(empfehlung.id) && (
+            <div className="empfehlung-zeile" data-techniker={empfehlung.id}>
+              <span className="empfehlung-text">
+                <span className="nz-marke">{t('Empfohlen')}</span>{' '}
+                <strong>{empfehlung.name}</strong> <span className="klein">· {empfehlung.grund}</span>
+              </span>
+              <button type="button" className="text-knopf empfehlung-uebernehmen" onClick={empfehlungUebernehmen}>
+                <i className="bi bi-person-check" aria-hidden="true" /> {t('Übernehmen')}
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="col-md-6">

@@ -255,7 +255,7 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
   pruefe('Karte: Zoom auf Hamburg, Adresse ?werk=ham', p.url().endsWith('/karte?werk=ham') && (await p.textContent('.buehne-titel')) === 'Werk Hamburg', p.url());
   const offeneHam = await p.$$eval('.explorer-info a[href^="/auftraege/"]', (z) => z.length);
   pruefe('Karte: offene Störungen im Werk = Datenbank', offeneHam === Number(sql("SELECT count(*) FROM wartungsauftrag w JOIN stoermeldung s ON s.id=w.stoermeldung_id JOIN maschine m ON m.id=s.maschine_id JOIN gebaeude g ON g.id=m.gebaeude_id JOIN standort st ON st.id=g.standort_id WHERE st.kuerzel='HAM' AND w.status <> 'erledigt'")), offeneHam);
-  pruefe('Karte: Techniker vor Ort angezeigt', (await p.$$eval('.explorer-info .ort-zeile', (z) => z.length)) === 2);
+  pruefe('Karte: Techniker vor Ort angezeigt', (await p.$$eval('.explorer-info .ort-zeile', (z) => z.length)) === 4);
   await p.click('.ebene-neu .lageplan button[aria-label^="Halle 2"]'); await p.waitForTimeout(700);
   pruefe('Karte: Zoom auf Halle 2, Adresse ?werk=ham&halle=h2', p.url().endsWith('/karte?werk=ham&halle=h2'), p.url());
   pruefe('Karte: kein Neuladen beim Zoomen', await p.evaluate(() => window.__ohneNeuladen === true));
@@ -349,7 +349,7 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
   // 15c. Datenbasis: Tabellen, Beziehungen, Vorschau, Verbindungen
   await p.goto(BASE + '/datenbasis'); await p.waitForTimeout(2000);
   pruefe('Datenbasis: 17 Tabellen als Stationen im Netzplan', (await p.$$eval('.netz-station', (z) => z.length)) === 17);
-  pruefe('Datenbasis: eine Strecke je Fremdschlüssel', (await p.$$eval('.netz-strecke', (z) => z.length)) === 26, await p.$$eval('.netz-strecke', (z) => z.length));
+  pruefe('Datenbasis: eine Strecke je Fremdschlüssel', (await p.$$eval('.netz-strecke', (z) => z.length)) === 27, await p.$$eval('.netz-strecke', (z) => z.length));
   pruefe('Datenbasis: 5 Views', (await p.$$eval('.netz-liste:not(.netz-werte) button', (z) => z.length)) === 5);
   pruefe('Datenbasis: Verbindung zur Datenbank geprüft', (await p.textContent('.sys-station[data-dienst="db"]')).includes('verbunden'));
   pruefe('Datenbasis: einfach erklärt, ohne Power BI und Commit-Texte', (await p.$$eval('.sys-station', (z) => z.length)) === 5
@@ -377,34 +377,37 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
     && (await p.$('[data-knoten="F1q"]')) !== null, await pmAnzahl('funktion'));
   await p.click('.pm-weiter'); await p.waitForTimeout(300);
   pruefe('Prozessmodelle: Start wählt das Startereignis (Rolle Produktion)', (await p.textContent('.pm-detail h3')) === 'Störung bemerkt am Arbeitsplatz'
-    && (await p.textContent('.pm-detail .pm-rollen')).includes('Produktion') && (await p.textContent('.pm-zaehler')).includes('Schritt 1 von 39')
+    && (await p.textContent('.pm-detail .pm-rollen')).includes('Produktion') && (await p.textContent('.pm-zaehler')).includes('Schritt 1 von 41')
     && (await p.$('[data-knoten="E1"].aktiv')) !== null);
   // Alle Schritte durchgehen und dabei Tabellen und Server-Aktionen sammeln
   const pmTabellen = new Set(); const pmCode = new Set();
-  for (let i = 0; i < 38; i += 1) {
+  for (let i = 0; i < 40; i += 1) {
     await p.click('.pm-weiter');
     (await p.$$eval('.pm-detail .info-tabellen code', (z) => z.map((x) => x.textContent))).forEach((x) => pmTabellen.add(x));
     const c = await p.$('.pm-detail .pm-code'); if (c) pmCode.add(await c.textContent());
   }
-  pruefe('Prozessmodelle: Weiter führt in 39 Schritten bis „Störung behoben“', (await p.textContent('.pm-detail h3')) === 'Störung behoben'
+  pruefe('Prozessmodelle: Weiter führt in 41 Schritten bis „Störung behoben“', (await p.textContent('.pm-detail h3')) === 'Störung behoben'
     && await p.isDisabled('.pm-weiter'));
   const pmListe = [...pmTabellen].map((x) => `'${x}'`).join(',');
   const pmVorhanden = Number(sql(`SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN (${pmListe})`));
   pruefe('Prozessmodelle: alle genannten Tabellen und Views gibt es in der Datenbank', pmVorhanden === pmTabellen.size && pmTabellen.size >= 12, `${pmVorhanden}/${pmTabellen.size}`);
-  const pmAktionen = fs.readFileSync(__dirname + '/../app/aktionen.js', 'utf8');
-  const pmFunktionen = [...pmCode].map((x) => x.match(/^(\w+)\(\)/)?.[1]).filter(Boolean);
-  const pmFehlt = pmFunktionen.filter((f) => !pmAktionen.includes(`export async function ${f}(`));
-  pruefe('Prozessmodelle: alle genannten Server-Aktionen gibt es in app/aktionen.js', pmFehlt.length === 0 && pmFunktionen.length >= 4, pmFehlt.join(','));
+  // Jede genannte Funktion („name() · datei“) muss es in der genannten Datei geben
+  const pmFunktionen = [...pmCode].flatMap((x) => {
+    const datei = x.split(' · ').pop();
+    return [...x.matchAll(/(\w+)\(\)/g)].map((m) => [m[1], datei]);
+  });
+  const pmFehlt = pmFunktionen.filter(([f, datei]) => !fs.readFileSync(`${__dirname}/../${datei}`, 'utf8').match(new RegExp(`function ${f}\\(`)));
+  pruefe('Prozessmodelle: alle genannten Funktionen gibt es im Code', pmFehlt.length === 0 && pmFunktionen.length >= 6, JSON.stringify(pmFehlt));
   const pmStatus = sql("SELECT string_agg(enumlabel, ',' ORDER BY enumsortorder) FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = 'auftragsstatus'");
   pruefe('Prozessmodelle: Werteliste auftragsstatus wie im Modell', pmStatus === 'gemeldet,zugewiesen,in Arbeit,wartet auf Teil,erledigt', pmStatus);
   // Vom letzten Schritt aus liegt F3 außerhalb der Bühne: erst Gesamtansicht
   await p.click('.pm-gesamt'); await p.waitForTimeout(700);
   await p.click('[data-knoten="F3"]'); await p.waitForTimeout(700);
   pruefe('Prozessmodelle: Klick auf einen Schritt zeigt Code und Tabellen', (await p.textContent('.pm-detail .pm-code')).includes('meldungAnlegen()')
-    && (await p.textContent('.pm-detail .info-tabellen')).includes('stoermeldung') && (await p.textContent('.pm-zaehler')).includes('Schritt 8 von 39'));
+    && (await p.textContent('.pm-detail .info-tabellen')).includes('stoermeldung') && (await p.textContent('.pm-zaehler')).includes('Schritt 8 von 41'));
   await p.click('.pm-umschalter [data-modell="bpmn"]'); await p.waitForTimeout(500);
   pruefe('Prozessmodelle: Wechsel zu BPMN behält den Schritt (Eingaben prüfen)', p.url().endsWith('/prozess?modell=bpmn')
-    && (await p.textContent('.pm-detail h3')) === 'Eingaben prüfen' && (await p.textContent('.pm-zaehler')).includes('Schritt 6 von 24')
+    && (await p.textContent('.pm-detail h3')) === 'Eingaben prüfen' && (await p.textContent('.pm-zaehler')).includes('Schritt 6 von 25')
     && (await p.$$('.pm-bahn')).length === 4);
   await p.click('.pm-gesamt'); await p.waitForTimeout(700);
   await p.click('[data-knoten="T9"]'); await p.waitForTimeout(300);
@@ -443,7 +446,7 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
   const abAlle = async (art) => {
     await p.click(`.ab-mini-schalter [data-mini="${art}"]`); await p.waitForTimeout(200);
     const gesehen = new Set();
-    for (let i = 0; i < 13; i += 1) {
+    for (let i = 0; i < 14; i += 1) {
       await p.click(`.ab-segment >> nth=${i}`); await p.waitForTimeout(60);
       (await p.$$eval('.ab-element[data-element]', (z) => z.map((x) => x.dataset.element))).forEach((x) => gesehen.add(x));
     }
@@ -452,19 +455,28 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
   };
   const abEpk = await abAlle('epk');
   const abBpmn = await abAlle('bpmn');
-  pruefe('Prozessmodelle: 13 Szenen zeigen alle Elemente von EPK und BPMN', !abEpk.fehlt.length && !abEpk.zuviel.length && !abBpmn.fehlt.length && !abBpmn.zuviel.length
-    && (await p.textContent('.ab-zaehler')).includes('Szene 13 von 13') && await p.isDisabled('.ab-weiter'), JSON.stringify([abEpk, abBpmn]));
+  pruefe('Prozessmodelle: 14 Szenen zeigen alle Elemente von EPK und BPMN', !abEpk.fehlt.length && !abEpk.zuviel.length && !abBpmn.fehlt.length && !abBpmn.zuviel.length
+    && (await p.textContent('.ab-zaehler')).includes('Szene 14 von 14') && await p.isDisabled('.ab-weiter'), JSON.stringify([abEpk, abBpmn]));
   await p.click('.ab-mini-schalter [data-mini="epk"]');
   await p.click('.ab-segment >> nth=0'); await p.click('.ab-weiter'); await p.waitForTimeout(3000);
   pruefe('Prozessmodelle: Szene „Maschine erfassen“ hebt die Elemente nacheinander hervor (Webseite, dann QR-Code)',
     (await p.getAttribute('.ab-szene', 'data-szene')) === 'erfassen' && (await p.getAttribute('.ab-element.aktiv', 'data-element')) === 'F1q'
     && (await p.$('.ab-element.erledigt[data-element="F1"]')) !== null && (await p.$('.ab-mini [data-knoten="F1q"].aktiv')) !== null
     && (await p.textContent('.ab-szene')).includes('QR-Code'), await p.getAttribute('.ab-element.aktiv', 'data-element'));
-  await p.click('.ab-segment >> nth=0'); await p.click('.ab-abspielen'); await p.waitForTimeout(6600);
-  pruefe('Prozessmodelle: Abspielen wechselt am Ende der Szene zur nächsten', (await p.getAttribute('.ab-szene', 'data-szene')) === 'erfassen'
-    && (await p.textContent('.ab-zaehler')).includes('Szene 2 von 13'));
+  // Am Ende einer Szene bleibt das Bild stehen; erst „Weiter“ startet die nächste
+  await p.click('.ab-segment >> nth=0'); await p.waitForTimeout(6600);
+  pruefe('Prozessmodelle: Szene bleibt am Ende stehen („Wiederholen“, Weiter hervorgehoben)', (await p.getAttribute('.ab-szene', 'data-szene')) === 'stoerung'
+    && (await p.textContent('.ab-zaehler')).includes('Szene 1 von 14') && (await p.textContent('.ab-abspielen')).includes('Wiederholen')
+    && (await p.getAttribute('.ab-abspielen', 'aria-pressed')) === 'false' && (await p.$('.ab-weiter.btn-primary')) !== null);
+  await p.click('.ab-weiter'); await p.waitForTimeout(300);
+  pruefe('Prozessmodelle: Weiter spielt die nächste Szene ab', (await p.getAttribute('.ab-szene', 'data-szene')) === 'erfassen'
+    && (await p.getAttribute('.ab-abspielen', 'aria-pressed')) === 'true' && (await p.textContent('.ab-zaehler')).includes('Szene 2 von 14'));
+  await p.click('.ab-segment >> nth=5'); await p.waitForTimeout(300);
+  pruefe('Prozessmodelle: Szene „Techniker vorschlagen“ mit Schichtplan (EPK F4, BPMN T4v)', (await p.getAttribute('.ab-szene', 'data-szene')) === 'vorschlagen'
+    && (await p.textContent('.ab-szene')).includes('Schichtplan') && (await p.textContent('.ab-detail')).includes('schichtplan')
+    && (await p.$('.ab-element[data-element="T4v"]')) !== null);
   await p.click('.ab-mini-schalter [data-mini="bpmn"]');
-  await p.click('.ab-segment >> nth=9'); await p.click('.ab-element[data-element="T10"]'); await p.waitForTimeout(300);
+  await p.click('.ab-segment >> nth=10'); await p.click('.ab-element[data-element="T10"]'); await p.waitForTimeout(300);
   pruefe('Prozessmodelle: Klick auf ein Element springt in der Szene dorthin', (await p.getAttribute('.ab-element.aktiv', 'data-element')) === 'T10'
     && (await p.textContent('.ab-detail')).includes('lagerbestand'));
   await p.click('.pm-umschalter [data-modell="bpmn"]'); await p.waitForSelector('.pm-buehne svg'); await p.waitForTimeout(500);
@@ -520,7 +532,7 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
     && (await p.textContent('.pm-detail h3')) === 'Assign technician' && (await p.textContent('.pm-bahnen')).includes('Shift lead'));
   await p.goto(BASE + '/prozess?modell=ablauf'); await p.waitForSelector('.ab-szene');
   pruefe('Sprache: Ablauf auf Englisch', (await p.textContent('.ab-titel-text')) === 'Machine breaks down'
-    && (await p.textContent('.ab-abspielen')).includes('Pause') && (await p.textContent('.ab-zaehler')).includes('Scene 1 of 13'));
+    && (await p.textContent('.ab-abspielen')).includes('Pause') && (await p.textContent('.ab-zaehler')).includes('Scene 1 of 14'));
   await p.goto(BASE + '/statistik'); await p.waitForTimeout(1000);
   await p.click('button[aria-label^="Language"]');
   await p.click('.aufklapp-menue button[lang="de"]'); await p.waitForTimeout(1500);
@@ -639,9 +651,9 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
   pruefe('Person: Konto zeigt Anmeldung und "Keine Person gewählt"', (await p.textContent('.konto-menue')).includes('Angemeldet als') && (await p.textContent('.konto-menue')).includes('Keine Person gewählt'));
   await p.click('.konto-menue button:has-text("Person wählen")');
   await p.waitForSelector('.person-knopf');
-  pruefe('Person: Auswahl zeigt 76 Personen', (await p.$$eval('.person-knopf', (z) => z.length)) === 76, await p.$$eval('.person-knopf', (z) => z.length));
+  pruefe('Person: Auswahl zeigt 114 Personen', (await p.$$eval('.person-knopf', (z) => z.length)) === 114, await p.$$eval('.person-knopf', (z) => z.length));
   await p.click('.rollen-filter button:has-text("Instandhaltung")');
-  pruefe('Person: Filter Rolle Instandhaltung → 38', (await p.$$eval('.person-knopf', (z) => z.length)) === 38);
+  pruefe('Person: Filter Rolle Instandhaltung → 76', (await p.$$eval('.person-knopf', (z) => z.length)) === 76);
   await p.fill('.person-filter input', 'China');
   pruefe('Person: Suche nach Land', (await p.$$eval('.person-knopf', (z) => z.length)) === 4);
   await p.fill('.person-filter input', '');
@@ -674,6 +686,53 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
   await p.fill('.person-filter input', 'Oliver Franke'); await p.click('.person-knopf:has-text("Oliver Franke")');
   await p.waitForTimeout(800); await p.goto(BASE + '/'); await p.waitForTimeout(500);
   pruefe('Person: Schichtleitung sieht "Aufgaben in deinem Werk"', (await p.textContent('.aufgaben-karte h2')) === 'Aufgaben in deinem Werk' && (await p.textContent('.aufgaben-liste')).includes('Hamburg'));
+  // Zuweisen mit Empfehlung aus dem Schichtplan (Aufträge → „Nicht zugewiesen“)
+  const oliver = sql("SELECT id FROM person WHERE name = 'Oliver Franke'");
+  // Zwei neue, nicht zugewiesene Störungen in Hamburg anlegen (unabhängig vom Stand der Testdaten)
+  const hamMaschinen = sql("SELECT string_agg(m.id::text, ',' ORDER BY m.id) FROM (SELECT m.id FROM maschine m JOIN gebaeude g ON g.id = m.gebaeude_id JOIN standort st ON st.id = g.standort_id WHERE st.kuerzel = 'HAM' ORDER BY m.id LIMIT 2) m").split(',');
+  const zwNeu = hamMaschinen.map((m, i) => sql(`WITH s AS (INSERT INTO stoermeldung (maschine_id, gemeldet_von, beschreibung, ursache_kategorie, prioritaet) VALUES (${m}, 'Julia Krause', 'Test Zuweisen ${i + 1}: Lager läuft heiß', 'Mechanischer Defekt', 'hoch') RETURNING id) INSERT INTO wartungsauftrag (stoermeldung_id) SELECT id FROM s RETURNING id`));
+  await p.goto(BASE + '/auftraege'); await p.waitForSelector('.nicht-zugewiesen');
+  const zwZeilen = await p.$$eval('.nz-zeile', (z) => z.map((x) => x.textContent));
+  pruefe('Zuweisen: Schichtleitung sieht nur nicht zugewiesene Aufträge des eigenen Werks', zwZeilen.length === Number(sql("SELECT count(*) FROM wartungsauftrag w JOIN stoermeldung s ON s.id = w.stoermeldung_id JOIN maschine m ON m.id = s.maschine_id JOIN gebaeude g ON g.id = m.gebaeude_id JOIN standort st ON st.id = g.standort_id WHERE st.kuerzel = 'HAM' AND w.techniker_id IS NULL AND w.status = 'gemeldet'"))
+    && zwZeilen.every((z) => z.includes('Hamburg')) && (await p.$$eval('.nz-zeile', (z) => z.map((x) => x.dataset.auftrag))).filter((id) => zwNeu.includes(id)).length === 2, zwZeilen.length);
+  // Wer hat laut Schichtplan jetzt Dienst (Ortszeit Hamburg)? Die Empfehlung muss einer davon sein.
+  const imDienst = sql(`SELECT COALESCE(string_agg(t.id::text, ','), '') FROM techniker t JOIN standort st ON st.id = t.standort_id
+    CROSS JOIN LATERAL (SELECT now() AT TIME ZONE 'Europe/Berlin' AS jetzt) z
+    WHERE st.kuerzel = 'HAM' AND EXISTS (SELECT 1 FROM schichtplan sp WHERE sp.techniker_id = t.id AND (
+      (sp.datum = z.jetzt::date AND ((sp.schicht = 'Frühschicht' AND extract(hour FROM z.jetzt) BETWEEN 6 AND 13)
+        OR (sp.schicht = 'Spätschicht' AND extract(hour FROM z.jetzt) BETWEEN 14 AND 21) OR (sp.schicht = 'Nachtschicht' AND extract(hour FROM z.jetzt) >= 22)))
+      OR (sp.datum = z.jetzt::date - 1 AND sp.schicht = 'Nachtschicht' AND extract(hour FROM z.jetzt) < 6)))`).split(',').filter(Boolean);
+  const zwZeile = `.nz-zeile[data-auftrag="${zwNeu[0]}"]`;
+  const zwEmpfohlen = await p.getAttribute(`${zwZeile} .nz-empfehlung`, 'data-techniker');
+  pruefe('Zuweisen: Empfehlung hat laut Schichtplan gerade Dienst (sonst beginnt sie als Nächstes)', imDienst.length ? imDienst.includes(zwEmpfohlen)
+    && (await p.textContent(`${zwZeile} .nz-grund`)).includes('Im Dienst bis') : (await p.textContent(`${zwZeile} .nz-grund`)).includes(' ab '), `${zwEmpfohlen} / ${imDienst}`);
+  await p.click(`${zwZeile} .nz-andere`);
+  pruefe('Zuweisen: „Andere …“ zeigt alle Techniker des Werks mit Zustand', (await p.$$eval(`${zwZeile} .nz-tech`, (z) => z.length)) === Number(sql("SELECT count(*) FROM techniker t JOIN standort st ON st.id = t.standort_id WHERE st.kuerzel = 'HAM'"))
+    && (await p.$$eval(`${zwZeile} .nz-tech .pill`, (z) => z.every((x) => /Im Dienst|ab |Frei/.test(x.textContent)))));
+  await p.screenshot({ path: SHOTS + 'p-zuweisen.png' });
+  await Promise.all([p.waitForResponse((r) => r.request().method() === 'POST'), p.click(`${zwZeile} .zuweisen-haupt`)]);
+  await p.waitForSelector('.flash, .hinweis-erfolg'); await p.waitForTimeout(500);
+  const zwPerson = sql(`SELECT id FROM person WHERE techniker_id = ${zwEmpfohlen}`);
+  pruefe('Zuweisen: ein Klick weist die Empfehlung zu (Status, zugewiesen von, Verlauf, Chat)',
+    sql(`SELECT techniker_id || '|' || status || '|' || zugewiesen_von FROM wartungsauftrag WHERE id = ${zwNeu[0]}`) === `${zwEmpfohlen}|zugewiesen|${oliver}`
+    && sql(`SELECT count(*) FROM auftrag_verlauf WHERE auftrag_id = ${zwNeu[0]} AND aktion = 'zugewiesen' AND person_id = ${oliver}`) === '1'
+    && sql(`SELECT count(*) FROM nachricht WHERE auftrag_id = ${zwNeu[0]} AND von_id = ${oliver} AND an_id = ${zwPerson}`) === '1'
+    && (await p.$(zwZeile)) === null && (await p.textContent('body')).includes('zugewiesen'));
+  // Anderen Techniker wählen: der letzte der Liste
+  const zwZeile2 = `.nz-zeile[data-auftrag="${zwNeu[1]}"]`;
+  await p.click(`${zwZeile2} .nz-andere`);
+  const zwAnderer = await p.getAttribute(`${zwZeile2} .nz-tech >> nth=-1`, 'data-techniker');
+  await Promise.all([p.waitForResponse((r) => r.request().method() === 'POST'), p.click(`${zwZeile2} .nz-tech >> nth=-1 >> button[type=submit]`)]);
+  await p.waitForTimeout(800);
+  pruefe('Zuweisen: anderen Techniker aus „Andere …“ zuweisen', sql(`SELECT techniker_id || '|' || status FROM wartungsauftrag WHERE id = ${zwNeu[1]}`) === `${zwAnderer}|zugewiesen`);
+  // Auftragsseite: Empfehlung unter dem Feld „Techniker“, „Übernehmen“ setzt sie
+  const zwFrei = sql("SELECT w.id FROM wartungsauftrag w JOIN stoermeldung s ON s.id = w.stoermeldung_id JOIN maschine m ON m.id = s.maschine_id JOIN gebaeude g ON g.id = m.gebaeude_id JOIN standort st ON st.id = g.standort_id WHERE w.techniker_id IS NULL AND st.kuerzel = 'HAM' ORDER BY w.id LIMIT 1")
+    || sql("SELECT id FROM wartungsauftrag WHERE techniker_id IS NULL ORDER BY id LIMIT 1");
+  await p.goto(BASE + '/auftraege/' + zwFrei); await p.waitForSelector('.empfehlung-zeile');
+  const zwSeite = await p.getAttribute('.empfehlung-zeile', 'data-techniker');
+  await p.click('.empfehlung-uebernehmen');
+  pruefe('Zuweisen: Auftragsseite zeigt die Empfehlung, „Übernehmen“ setzt Techniker und Status', (await p.inputValue('input[name=techniker_id]')) === zwSeite
+    && (await p.inputValue('input[name=status]')) === 'zugewiesen' && (await p.$('.empfehlung-zeile')) === null);
   // Produktion Hamburg: darf melden, aber nicht bearbeiten
   await p.click('.leiste-konto'); await p.click('.konto-menue button:has-text("Person wechseln")');
   await p.fill('.person-filter input', 'Julia Krause'); await p.click('.person-knopf:has-text("Julia Krause")');
@@ -702,9 +761,19 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
   await p.goto(BASE + '/mitarbeiter'); await p.waitForTimeout(1200);
   pruefe('Mitarbeiter: Teamliste mit allen Personen', (await p.$$eval('.mitarbeiter-tabelle tbody tr', (z) => z.length)) === Number(sql('SELECT count(*) FROM person')));
   await waehle(p, 'mitarbeiter-rolle', 'Instandhaltung');
-  pruefe('Mitarbeiter: Filter Rolle', (await p.$$eval('.mitarbeiter-tabelle tbody tr', (z) => z.length)) === 38);
+  pruefe('Mitarbeiter: Filter Rolle', (await p.$$eval('.mitarbeiter-tabelle tbody tr', (z) => z.length)) === 76);
   const [mTech, mOffen] = sql("SELECT p.name || '|' || count(w.id) FILTER (WHERE w.status <> 'erledigt') FROM person p JOIN techniker t ON t.id = p.techniker_id LEFT JOIN wartungsauftrag w ON w.techniker_id = t.id WHERE p.name = 'Markus Weber' GROUP BY p.name").split('|');
   pruefe('Mitarbeiter: offene Aufträge je Techniker stimmen mit SQL', (await p.textContent(`.mitarbeiter-tabelle tr:has-text("${mTech}") .mitarbeiter-offen`)).trim() === mOffen);
+  await waehle(p, 'mitarbeiter-rolle', '');
+  pruefe('Mitarbeiter: Schichtplan des eigenen Werks (4 Techniker)', (await p.$$eval('.schichtplan-tabelle tbody tr', (z) => z.length)) === 4
+    && (await p.textContent('#schichtplan-werk')).includes('Hamburg'));
+  const spWoche = (versatz) => Number(sql(`SELECT count(*) FROM schichtplan sp JOIN techniker t ON t.id = sp.techniker_id JOIN standort st ON st.id = t.standort_id
+    WHERE st.kuerzel = 'HAM' AND sp.datum BETWEEN date_trunc('week', (now() AT TIME ZONE 'Europe/Berlin')::date)::date + ${versatz} AND date_trunc('week', (now() AT TIME ZONE 'Europe/Berlin')::date)::date + ${versatz + 6}`));
+  const spZellen = async () => p.$$eval('.schichtplan-tabelle .schicht-marke:not(.schicht-urlaub)', (z) => z.length);
+  pruefe('Mitarbeiter: Schichtplan diese Woche = Datenbank', (await spZellen()) === spWoche(0), `${await spZellen()} / ${spWoche(0)}`);
+  await p.click('.schichtplan-woche [data-woche="1"]');
+  pruefe('Mitarbeiter: Schichtplan nächste Woche = Datenbank', (await spZellen()) === spWoche(7), `${await spZellen()} / ${spWoche(7)}`);
+  pruefe('Mitarbeiter: Schicht heute in der Teamliste', (await p.$$eval('.mitarbeiter-heute', (z) => z.filter((x) => /^Heute/.test(x.textContent)).length)) === Number(sql('SELECT count(*) FROM person WHERE techniker_id IS NOT NULL')));
   await p.fill('.chat input[type=search]', 'Claudia Richter'); await p.click('.chat-treffer button >> nth=0'); await p.waitForSelector('.chat-eingabe');
   await p.fill('.chat-eingabe textarea', 'Hallo Claudia, Test aus der Mitarbeiter-Seite'); await p.keyboard.press('Enter'); await p.waitForTimeout(1200);
   const claudia = sql("SELECT id FROM person WHERE name = 'Claudia Richter'");

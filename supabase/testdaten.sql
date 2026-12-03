@@ -21,7 +21,7 @@
 -- CASCADE leert auch alle Tabellen, die per Fremdschlüssel darauf verweisen.
 TRUNCATE land, standort, gebaeude, maschine, techniker, person, ersatzteil, stoermeldung, wartungsauftrag,
          auftrag_ersatzteil, bestellung, auftrag_verlauf, nachricht, wartungsplan, wartung_durchfuehrung,
-         stoermeldung_foto, lagerbestand RESTART IDENTITY CASCADE;
+         stoermeldung_foto, lagerbestand, schichtplan RESTART IDENTITY CASCADE;
 
 -- ---------------------------------------------------------------------
 -- Standorte (Werke) mit GPS-Position und Größe des Werksgeländes
@@ -2258,3 +2258,133 @@ ON CONFLICT (standort_id, ersatzteil_id) DO NOTHING;
 UPDATE lagerbestand
 SET lagerplatz = chr(65 + ((ersatzteil_id - 1) / 5) % 26) || '-' || lpad((((ersatzteil_id - 1) % 5) + 1)::text, 2, '0')
 WHERE lagerplatz IS NULL;
+
+-- ---------------------------------------------------------------------
+-- Schichtplan, zwei weitere Techniker je Werk und Zuweisung der offenen Aufträge
+-- (alle bis auf die 10 neuesten) – gleiche Daten wie in migrationen/007
+-- ---------------------------------------------------------------------
+CREATE TEMP TABLE neue_techniker (kuerzel, name, qualifikation, schicht) AS VALUES
+    ('ALB', 'Daniel Maier', 'Mechatroniker/in', 'Nachtschicht'),
+    ('ALB', 'Carina Eberhardt', 'Elektroniker/in für Betriebstechnik', 'Frühschicht'),
+    ('STR', 'Florian Bühler', 'Industriemechaniker/in', 'Spätschicht'),
+    ('STR', 'Selin Aksoy', 'Automatisierungstechniker/in (SPS)', 'Frühschicht'),
+    ('MUC', 'Andreas Huber', 'Mechatroniker/in', 'Frühschicht'),
+    ('MUC', 'Theresa Moser', 'Elektroniker/in für Betriebstechnik', 'Frühschicht'),
+    ('NUE', 'Sebastian Roth', 'Industriemechaniker/in', 'Nachtschicht'),
+    ('NUE', 'Melanie Frank', 'Automatisierungstechniker/in (SPS)', 'Frühschicht'),
+    ('KOE', 'Jan Schulte', 'Mechatroniker/in', 'Spätschicht'),
+    ('KOE', 'Sarah Klein', 'Elektroniker/in für Betriebstechnik', 'Frühschicht'),
+    ('DOR', 'Marcel Schmitz', 'Industriemechaniker/in', 'Frühschicht'),
+    ('DOR', 'Vanessa Kowalczyk', 'Automatisierungstechniker/in (SPS)', 'Frühschicht'),
+    ('HAN', 'Christian Meyer', 'Mechatroniker/in', 'Nachtschicht'),
+    ('HAN', 'Lisa Hartmann', 'Elektroniker/in für Betriebstechnik', 'Frühschicht'),
+    ('HAM', 'Niklas Jansen', 'Industriemechaniker/in', 'Spätschicht'),
+    ('HAM', 'Hannah Peters', 'Automatisierungstechniker/in (SPS)', 'Frühschicht'),
+    ('LEI', 'Philipp Lehmann', 'Mechatroniker/in', 'Frühschicht'),
+    ('LEI', 'Franziska Köhler', 'Elektroniker/in für Betriebstechnik', 'Frühschicht'),
+    ('BER', 'Dennis Albrecht', 'Industriemechaniker/in', 'Nachtschicht'),
+    ('BER', 'Marie Schulz', 'Automatisierungstechniker/in (SPS)', 'Frühschicht'),
+    ('DET', 'Kevin Wilson', 'Industriemechaniker/in', 'Nachtschicht'),
+    ('DET', 'Jessica Moore', 'Automatisierungstechniker/in (SPS)', 'Frühschicht'),
+    ('HOU', 'Luis Martinez', 'Elektroniker/in für Betriebstechnik', 'Spätschicht'),
+    ('HOU', 'Rachel Thomas', 'Automatisierungstechniker/in (SPS)', 'Frühschicht'),
+    ('QRO', 'Javier Ruiz', 'Industriemechaniker/in', 'Nachtschicht'),
+    ('QRO', 'Mariana Torres', 'Automatisierungstechniker/in (SPS)', 'Frühschicht'),
+    ('SHA', 'Sun Qiang', 'Industriemechaniker/in', 'Nachtschicht'),
+    ('SHA', 'Xu Ling', 'Mechatroniker/in', 'Frühschicht'),
+    ('SZX', 'Lin Tao', 'Elektroniker/in für Betriebstechnik', 'Spätschicht'),
+    ('SZX', 'Zhou Xin', 'Automatisierungstechniker/in (SPS)', 'Frühschicht'),
+    ('PNQ', 'Vikram Singh', 'Mechatroniker/in', 'Nachtschicht'),
+    ('PNQ', 'Ananya Iyer', 'Automatisierungstechniker/in (SPS)', 'Frühschicht'),
+    ('LYS', 'Antoine Girard', 'Industriemechaniker/in', 'Nachtschicht'),
+    ('LYS', 'Manon Lefèvre', 'Elektroniker/in für Betriebstechnik', 'Frühschicht'),
+    ('KLG', 'Alexei Kusnezow', 'Mechatroniker/in', 'Spätschicht'),
+    ('KLG', 'Jelena Sokolowa', 'Automatisierungstechniker/in (SPS)', 'Frühschicht'),
+    ('WRO', 'Paweł Zieliński', 'Elektroniker/in für Betriebstechnik', 'Nachtschicht'),
+    ('WRO', 'Magdalena Lewandowska', 'Automatisierungstechniker/in (SPS)', 'Frühschicht');
+
+INSERT INTO techniker (standort_id, name, qualifikation, schicht)
+SELECT st.id, n.name, n.qualifikation, n.schicht::schicht
+FROM neue_techniker n JOIN standort st ON st.kuerzel = n.kuerzel
+WHERE NOT EXISTS (SELECT 1 FROM techniker t WHERE t.name = n.name AND t.standort_id = st.id);
+
+INSERT INTO person (name, rolle, standort_id, techniker_id)
+SELECT n.name, 'Instandhaltung', st.id, t.id
+FROM neue_techniker n
+JOIN standort st  ON st.kuerzel = n.kuerzel
+JOIN techniker t  ON t.name = n.name AND t.standort_id = st.id
+ON CONFLICT (name) DO NOTHING;
+
+DROP TABLE neue_techniker;
+
+-- Plan für die letzten 30 und die nächsten 365 Tage (Regeln in schema.sql)
+SELECT schichtplan_fuellen(current_date - 30, current_date + 365);
+
+
+-- Offene Aufträge zuweisen (alle bis auf die 10 neuesten)
+CREATE TEMP TABLE zuweisung AS
+WITH offen AS (
+    SELECT w.id AS auftrag_id, s.zeitpunkt, g.standort_id,
+           -- Ortszeit des Werks zur Zeit der Meldung (wie lib/karten/ortszeit.js)
+           s.zeitpunkt AT TIME ZONE CASE
+               WHEN st.stadt = 'Detroit' THEN 'America/Detroit'
+               WHEN st.stadt = 'Houston' THEN 'America/Chicago'
+               ELSE CASE st.land_kuerzel
+                   WHEN 'FR' THEN 'Europe/Paris' WHEN 'PL' THEN 'Europe/Warsaw' WHEN 'RU' THEN 'Europe/Moscow'
+                   WHEN 'US' THEN 'America/New_York' WHEN 'MX' THEN 'America/Mexico_City'
+                   WHEN 'CN' THEN 'Asia/Shanghai' WHEN 'IN' THEN 'Asia/Kolkata' ELSE 'Europe/Berlin' END
+           END AS ortszeit,
+           row_number() OVER (ORDER BY s.zeitpunkt DESC, w.id DESC) AS neu_rang
+    FROM wartungsauftrag w
+    JOIN stoermeldung s ON s.id = w.stoermeldung_id
+    JOIN maschine m     ON m.id = s.maschine_id
+    JOIN gebaeude g     ON g.id = m.gebaeude_id
+    JOIN standort st    ON st.id = g.standort_id
+    WHERE w.techniker_id IS NULL AND w.status = 'gemeldet'
+)
+SELECT o.auftrag_id, o.zeitpunkt,
+       (SELECT t.id FROM techniker t
+        WHERE t.standort_id = o.standort_id
+        ORDER BY
+            -- 1. im Dienst zur Zeit der Meldung
+            EXISTS (SELECT 1 FROM schichtplan sp WHERE sp.techniker_id = t.id AND (
+                (sp.datum = o.ortszeit::date AND (
+                    (sp.schicht = 'Frühschicht'  AND extract(hour FROM o.ortszeit) BETWEEN 6 AND 13) OR
+                    (sp.schicht = 'Spätschicht'  AND extract(hour FROM o.ortszeit) BETWEEN 14 AND 21) OR
+                    (sp.schicht = 'Nachtschicht' AND extract(hour FROM o.ortszeit) >= 22)))
+                OR (sp.datum = o.ortszeit::date - 1 AND sp.schicht = 'Nachtschicht' AND extract(hour FROM o.ortszeit) < 6)
+            )) DESC,
+            -- 2. wenige offene Aufträge, 3. gestreut (bei jedem Lauf gleich)
+            (SELECT count(*) FROM wartungsauftrag wa WHERE wa.techniker_id = t.id AND wa.status <> 'erledigt'),
+            abs(hashtext(o.auftrag_id || '-' || t.id))
+        LIMIT 1) AS techniker_id,
+       (SELECT p.id FROM person p WHERE p.standort_id = o.standort_id AND p.rolle = 'Schichtleitung' ORDER BY p.id LIMIT 1) AS von_id
+FROM offen o
+WHERE o.neu_rang > 10;
+
+DELETE FROM zuweisung WHERE techniker_id IS NULL;
+
+UPDATE wartungsauftrag w
+SET techniker_id = z.techniker_id, status = 'zugewiesen', zugewiesen_von = z.von_id
+FROM zuweisung z
+WHERE w.id = z.auftrag_id;
+
+-- Verlauf: zugewiesen etwa 15 Minuten nach der Meldung (nie in der Zukunft)
+INSERT INTO auftrag_verlauf (auftrag_id, person_id, zeitpunkt, aktion, details)
+SELECT z.auftrag_id, z.von_id, LEAST(z.zeitpunkt + interval '15 minutes', now()), 'zugewiesen', t.name
+FROM zuweisung z JOIN techniker t ON t.id = z.techniker_id;
+
+-- Chat-Nachricht an den Techniker (gleicher Text wie in app/aktionen.js), bereits gelesen
+INSERT INTO nachricht (von_id, an_id, text, auftrag_id, zeitpunkt, gelesen_am)
+SELECT z.von_id, p.id,
+       'Neuer Auftrag: ' || m.bezeichnung || ' (' || m.anlagennummer || ') – '
+           || CASE WHEN length(s.beschreibung) > 120 THEN left(s.beschreibung, 117) || '…' ELSE s.beschreibung END,
+       z.auftrag_id, LEAST(z.zeitpunkt + interval '15 minutes', now()), LEAST(z.zeitpunkt + interval '40 minutes', now())
+FROM zuweisung z
+JOIN person p          ON p.techniker_id = z.techniker_id
+JOIN wartungsauftrag w ON w.id = z.auftrag_id
+JOIN stoermeldung s    ON s.id = w.stoermeldung_id
+JOIN maschine m        ON m.id = s.maschine_id
+WHERE z.von_id IS NOT NULL AND z.von_id <> p.id;
+
+DROP TABLE zuweisung;

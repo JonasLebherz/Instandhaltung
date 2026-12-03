@@ -21,7 +21,8 @@
 -- ---------------------------------------------------------------------
 DROP VIEW IF EXISTS v_stoerung_details, v_stoerungen_monat, v_ausfallzeit_maschine, v_mttr_maschine,
                     v_kennzahlen_standort;
-DROP TABLE IF EXISTS lagerbestand, stoermeldung_foto, wartung_durchfuehrung, wartungsplan, nachricht, auftrag_verlauf, bestellung, auftrag_ersatzteil, ersatzteil, wartungsauftrag,
+DROP FUNCTION IF EXISTS schichtplan_fuellen(DATE, DATE, INTEGER);
+DROP TABLE IF EXISTS schichtplan, lagerbestand, stoermeldung_foto, wartung_durchfuehrung, wartungsplan, nachricht, auftrag_verlauf, bestellung, auftrag_ersatzteil, ersatzteil, wartungsauftrag,
                      stoermeldung, person, techniker, maschine, gebaeude, standort, land CASCADE;
 DROP TYPE IF EXISTS auftragsstatus, prioritaet, schicht, bestellstatus, ursache, maschinentyp, rolle;
 
@@ -137,6 +138,60 @@ CREATE TABLE person (
 );
 COMMENT ON TABLE person IS 'Personen des Unternehmens mit Rolle und Werk';
 CREATE INDEX idx_techniker_standort ON techniker (standort_id);
+
+-- Schichtplan: an welchem Tag welcher Techniker in welcher Schicht arbeitet.
+-- Datum = Kalendertag am Standort; Früh 6–14, Spät 14–22, Nacht 22–6 Uhr (gehört zum Tag des Beginns).
+-- Kein Eintrag = frei. Grundlage für die Empfehlung beim Zuweisen (lib/zuweisung.js).
+CREATE TABLE schichtplan (
+    techniker_id  INTEGER NOT NULL REFERENCES techniker (id) ON UPDATE CASCADE ON DELETE CASCADE,
+    datum         DATE    NOT NULL,
+    schicht       schicht NOT NULL,
+    PRIMARY KEY (techniker_id, datum)
+);
+COMMENT ON TABLE schichtplan IS 'Wer an welchem Tag in welcher Schicht arbeitet (Ortszeit des Werks; kein Eintrag = frei)';
+CREATE INDEX idx_schichtplan_datum ON schichtplan (datum);
+
+-- ---------------------------------------------------------------------
+-- Regeln für den Schichtplan (Rückgabe: Zahl der neu angelegten Tage)
+--    k = Nummer des Technikers im Werk (0, 1, 2, … nach ID), w = Kalenderwoche (ISO)
+--    Urlaub: w mod 8 = k · Samstag: (w + 2) mod 4 = k mod 4 (nie in der eigenen Urlaubswoche)
+--    Springer (k = 3): Schicht dessen, der Urlaub hat (k = w mod 8 < 3), sonst die eigene
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION schichtplan_fuellen(von DATE, bis DATE, nur_techniker INTEGER DEFAULT NULL)
+RETURNS INTEGER
+LANGUAGE sql
+AS $$
+    WITH rang AS (
+        SELECT id, standort_id, schicht, (row_number() OVER (PARTITION BY standort_id ORDER BY id) - 1)::int AS k
+        FROM techniker
+    ),
+    tage AS (
+        SELECT d::date AS datum, extract(isodow FROM d)::int AS wochentag, extract(week FROM d)::int AS woche
+        FROM generate_series(von, bis, interval '1 day') AS d
+    ),
+    neu AS (
+        INSERT INTO schichtplan (techniker_id, datum, schicht)
+        SELECT r.id, x.datum, CASE WHEN x.wochentag <= 5 THEN COALESCE(u.schicht, r.schicht) ELSE 'Frühschicht'::schicht END
+        FROM rang r
+        CROSS JOIN tage x
+        -- Springer: wer hat in dieser Woche im selben Werk Urlaub?
+        LEFT JOIN rang u ON r.k = 3 AND u.standort_id = r.standort_id AND u.k < 3 AND u.k = x.woche % 8
+        WHERE (nur_techniker IS NULL OR r.id = nur_techniker)
+          AND x.woche % 8 <> r.k % 8
+          AND (x.wochentag <= 5 OR (x.wochentag = 6 AND (x.woche + 2) % 4 = r.k % 4))
+        ON CONFLICT (techniker_id, datum) DO NOTHING
+        RETURNING 1
+    )
+    SELECT count(*)::int FROM neu;
+$$;
+COMMENT ON FUNCTION schichtplan_fuellen(DATE, DATE, INTEGER) IS 'Legt Schichtplan-Tage nach den festen Regeln an (vorhandene Tage bleiben)';
+-- Nur die App (Datenbank-Benutzer) darf die Funktion aufrufen, nicht die öffentlichen Supabase-Rollen
+REVOKE ALL ON FUNCTION schichtplan_fuellen(DATE, DATE, INTEGER) FROM PUBLIC;
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+        REVOKE ALL ON FUNCTION schichtplan_fuellen(DATE, DATE, INTEGER) FROM anon, authenticated;
+    END IF;
+END $$;
 
 -- Ersatzteile (Katalog). Wie viele davon in welchem Werk liegen, steht in "lagerbestand".
 CREATE TABLE ersatzteil (
@@ -332,6 +387,7 @@ ALTER TABLE nachricht          ENABLE ROW LEVEL SECURITY;
 ALTER TABLE wartungsplan       ENABLE ROW LEVEL SECURITY;
 ALTER TABLE wartung_durchfuehrung ENABLE ROW LEVEL SECURITY;
 ALTER TABLE stoermeldung_foto  ENABLE ROW LEVEL SECURITY;
+ALTER TABLE schichtplan        ENABLE ROW LEVEL SECURITY;
 
 
 -- =====================================================================
