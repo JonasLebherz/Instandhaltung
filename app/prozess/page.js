@@ -4,7 +4,7 @@
  * Zeigt den Ablauf „Störung melden → zuweisen → reparieren (ggf. Ersatzteil) → abschließen“
  * genau so, wie PitStop 01 ihn umsetzt. Jeder Schritt lässt sich anklicken bzw. mit
  * „Weiter“ durchgehen (ProzessModelle.js, Daten in modelle.js). Keine Datenbankabfrage.
- * ?modell=bpmn öffnet direkt das BPMN-Diagramm.
+ * ?modell=bpmn öffnet direkt das BPMN-Diagramm, ?modell=ablauf die Animation (ProzessAblauf.js).
  */
 import { benutzerPflicht } from '@/lib/auth';
 import { uebersetzer, seitentitel } from '@/lib/sprache/server';
@@ -22,9 +22,9 @@ export default async function ProzessSeite({ searchParams }) {
     <>
       <div className="seitenkopf">
         <h1>{t('Prozessmodelle')}</h1>
-        <p>{t('Störungsbehebung in PitStop 01 – als EPK und BPMN')}</p>
+        <p>{t('Störungsbehebung in PitStop 01 – als EPK, BPMN und Ablauf')}</p>
       </div>
-      <ProzessModelle start={q?.modell === 'bpmn' ? 'bpmn' : 'epk'} />
+      <ProzessModelle start={['bpmn', 'ablauf'].includes(q?.modell) ? q.modell : 'epk'} />
     </>
   );
 }

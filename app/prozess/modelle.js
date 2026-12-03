@@ -44,18 +44,35 @@ export const ART_NAME = {
 export const INHALT = {
   'stoerung-bemerkt': {
     rollen: ['Produktion'],
-    text: T('Auslöser des Prozesses: Eine Person bemerkt eine Störung – an der Maschine über den QR-Code oder am Arbeitsplatz über „Störung melden“.'),
+    text: T('Auslöser des Prozesses: Eine Person bemerkt eine Störung. Gemeldet wird am PC oder Tablet über „Störung melden“ – oder direkt an der Maschine über den QR-Code.'),
+    link: { href: '/melden', text: T('Störung melden') },
+  },
+  'stoerung-an-maschine': {
+    rollen: ['Produktion'],
+    text: T('Die Person steht an der Maschine. Jede Maschine trägt ein Etikett mit QR-Code und Anlagennummer (Seite QR-Etiketten, auch auf der Maschinen-Seite).'),
+    daten: ['maschine'],
+    link: { href: '/maschinen', text: T('Maschinen') },
+  },
+  meldeweg: {
+    rollen: ['Produktion'],
+    text: T('Gemeldet wird entweder über die Webseite (Maschine auf der Karte wählen) oder an der Maschine über den QR-Code.'),
+  },
+  'qr-scannen': {
+    rollen: ['Produktion'],
+    text: T('Die Kamera des Handys liest den QR-Code: Er enthält die Adresse /melden?maschine=<Nr.>. Nach der Anmeldung öffnet sich das Meldeformular direkt mit dieser Maschine – die Auswahl auf der Karte entfällt.'),
+    daten: ['maschine'],
+    code: 'app/melden/page.js · components/QrCode.js',
     link: { href: '/melden', text: T('Störung melden') },
   },
   'maschine-waehlen': {
     rollen: ['Produktion'],
-    text: T('Auswahl auf der Karte in Schritten: Land → Werk → Gebäude → Maschine. Mit gewählter Person startet die Karte in deren Werk. Der QR-Code an der Maschine öffnet direkt das Formular.'),
+    text: T('Auswahl auf der Karte in Schritten: Land → Werk → Gebäude → Maschine. Mit gewählter Person startet die Karte in deren Werk.'),
     daten: ['land', 'standort', 'gebaeude', 'maschine'],
     code: 'app/melden/MeldeAssistent.js',
     link: { href: '/melden', text: T('Störung melden') },
   },
   'maschine-gewaehlt': {
-    text: T('Das Meldeformular zeigt die gewählte Maschine; „Ändern“ führt zurück auf die Karte.'),
+    text: T('Das Meldeformular zeigt die gewählte Maschine – gewählt über die Karte oder den QR-Code; „Ändern“ führt auf die Karte.'),
     code: 'app/melden/MeldeFormular.js',
   },
   'stoerung-beschreiben': {
@@ -299,22 +316,27 @@ function seitlich(funktion, art, text, lage, fluss) {
 
 /* =====================================================================
  * EPK – ereignisgesteuerte Prozesskette (erweitert: mit Organisation, System, Daten)
- * Drei Spalten: A Melden · B Zuweisen, Reparatur, Abschluss · C Ersatzteil
+ * Drei Spalten: A Melden (daneben AQ: Melden über den QR-Code) · B Zuweisen, Reparatur, Abschluss · C Ersatzteil
  * ================================================================== */
-const A = 260, B = 860, C = 1440, C2 = 1780;
+const A = 260, AQ = 610, B = 1160, C = 1740, C2 = 2080;
 
 const EPK_HAUPT = [
   // Spalte A – Störung melden
-  { id: 'E1', art: 'ereignis', x: A, y: 70, text: T('Störung an Maschine bemerkt'), k: 'stoerung-bemerkt', start: true },
-  { id: 'F1', art: 'funktion', x: A, y: 139, text: T('Maschine auswählen'), k: 'maschine-waehlen' },
-  { id: 'E2', art: 'ereignis', x: A, y: 208, text: T('Maschine ausgewählt'), k: 'maschine-gewaehlt' },
-  { id: 'J1', art: 'xor', x: A, y: 267, k: 'zusammen', vereinigung: true },
-  { id: 'F2', art: 'funktion', x: A, y: 329, text: T('Störung beschreiben und absenden'), k: 'stoerung-beschreiben' },
-  { id: 'E3', art: 'ereignis', x: A, y: 398, text: T('Meldung abgeschickt'), k: 'meldung-abgeschickt' },
-  { id: 'F3', art: 'funktion', x: A, y: 467, text: T('Eingaben prüfen und Meldung speichern'), k: 'pruefen-speichern' },
-  { id: 'X1', art: 'xor', x: A, y: 529, k: 'eingaben-gueltig' },
-  { id: 'E4', art: 'ereignis', x: A + 170, y: 529, text: T('Eingaben unvollständig'), k: 'eingaben-fehlen' },
-  { id: 'E5', art: 'ereignis', x: A, y: 588, text: T('Auftrag gemeldet'), k: 'auftrag-gemeldet' },
+  // Zwei Startereignisse (nach einem Ereignis darf in der EPK kein XOR verzweigen):
+  // Meldung über die Webseite (links) oder an der Maschine über den QR-Code (rechts)
+  { id: 'E1', art: 'ereignis', x: A, y: 70, text: T('Störung bemerkt am Arbeitsplatz'), k: 'stoerung-bemerkt', start: true },
+  { id: 'F1', art: 'funktion', x: A, y: 139, text: T('Maschine auf der Karte auswählen'), k: 'maschine-waehlen' },
+  { id: 'E1q', art: 'ereignis', x: AQ, y: 70, text: T('Störung bemerkt an der Maschine'), k: 'stoerung-an-maschine', start: true },
+  { id: 'F1q', art: 'funktion', x: AQ, y: 139, text: T('QR-Code an der Maschine scannen'), k: 'qr-scannen' },
+  { id: 'J0', art: 'xor', x: A, y: 201, k: 'zusammen', vereinigung: true },
+  { id: 'E2', art: 'ereignis', x: A, y: 260, text: T('Maschine ausgewählt'), k: 'maschine-gewaehlt' },
+  { id: 'J1', art: 'xor', x: A, y: 319, k: 'zusammen', vereinigung: true },
+  { id: 'F2', art: 'funktion', x: A, y: 381, text: T('Störung beschreiben und absenden'), k: 'stoerung-beschreiben' },
+  { id: 'E3', art: 'ereignis', x: A, y: 450, text: T('Meldung abgeschickt'), k: 'meldung-abgeschickt' },
+  { id: 'F3', art: 'funktion', x: A, y: 519, text: T('Eingaben prüfen und Meldung speichern'), k: 'pruefen-speichern' },
+  { id: 'X1', art: 'xor', x: A, y: 581, k: 'eingaben-gueltig' },
+  { id: 'E4', art: 'ereignis', x: A + 170, y: 581, text: T('Eingaben unvollständig'), k: 'eingaben-fehlen' },
+  { id: 'E5', art: 'ereignis', x: A, y: 640, text: T('Auftrag gemeldet'), k: 'auftrag-gemeldet' },
   // Spalte B – Zuweisen, Reparatur, Abschluss
   { id: 'F5', art: 'funktion', x: B, y: 70, text: T('Techniker zuweisen'), k: 'techniker-zuweisen' },
   { id: 'E6', art: 'ereignis', x: B, y: 139, text: T('Techniker zugewiesen'), k: 'techniker-zugewiesen' },
@@ -354,6 +376,7 @@ const EPK_HAUPT = [
 const ORG = { produktion: T('Produktion'), schicht: T('Schichtleitung'), instand: T('Instandhaltung'), system: T('PitStop 01') };
 const EPK_SEITE = [
   ['F1', 'org', ORG.produktion, 'l'], ['F1', 'info', T('Maschine, Gebäude, Werk'), 'r', 'lesen'],
+  ['F1q', 'org', ORG.produktion, 'ro'], ['F1q', 'info', T('Maschine (Nr. im QR-Code)'), 'ru', 'lesen'],
   ['F2', 'org', ORG.produktion, 'l'],
   ['F3', 'system', ORG.system, 'l'], ['F3', 'info', T('Meldung, Auftrag, Verlauf, Fotos'), 'r', 'schreiben'],
   ['F5', 'org', ORG.schicht, 'l'], ['F5', 'info', T('Techniker, Auftrag'), 'r', 'beides'],
@@ -371,23 +394,24 @@ const EPK_SEITE = [
 
 const EPK_KANTEN = [
   // Spalte A
-  ['E1', 'F1'], ['F1', 'E2'], ['E2', 'J1'], ['J1', 'F2'], ['F2', 'E3'], ['E3', 'F3'], ['F3', 'X1'],
+  ['E1', 'F1'], ['F1', 'J0'], ['E1q', 'F1q'], ['F1q', 'J0', 'u', 'r', [[AQ, 201]]],
+  ['J0', 'E2'], ['E2', 'J1'], ['J1', 'F2'], ['F2', 'E3'], ['E3', 'F3'], ['F3', 'X1'],
   ['X1', 'E5'], ['X1', 'E4', 'r', 'l'],
-  ['E4', 'J1', 'r', 'r', [[A + 276, 529], [A + 276, 267]]],                       // korrigieren → erneut absenden
-  ['E5', 'F5', 'u', 'o', [[A, 631], [572, 631], [572, 24], [B, 24]]],              // weiter oben in Spalte B
+  ['E4', 'J1', 'r', 'r', [[A + 276, 581], [A + 276, 319]]],                       // korrigieren → erneut absenden
+  ['E5', 'F5', 'u', 'o', [[A, 683], [872, 683], [872, 24], [B, 24]]],              // weiter oben in Spalte B
   // Spalte B
   ['F5', 'E6'], ['E6', 'F6'], ['F6', 'E7'], ['E7', 'F7'], ['F7', 'E8'], ['E8', 'J2'], ['J2', 'F8'], ['F8', 'X2'],
   ['X2', 'E9b'], ['X2', 'E9a', 'r', 'l'],
   ['E9b', 'J4'], ['J4', 'F15'], ['F15', 'E15'], ['E15', 'F16'], ['F16', 'X4'],
   ['X4', 'E17'], ['X4', 'E16', 'r', 'l'],
-  ['E16', 'J4', 'r', 'r', [[1140, 978], [1140, 716]]],                             // Angaben ergänzen
+  ['E16', 'J4', 'r', 'r', [[1440, 978], [1440, 716]]],                             // Angaben ergänzen
   // Spalte C
   ['E9a', 'J3'], ['J3', 'F10'], ['F10', 'E10'], ['E10', 'F11'], ['F11', 'X3'],
   ['X3', 'E11a'], ['X3', 'E11b', 'r', 'l'],
   ['E11a', 'F12'], ['F12', 'E12'],
-  ['E12', 'J2', 'l', 'l', [[606, 1116], [606, 474]]],                              // zurück zur Reparatur
+  ['E12', 'J2', 'l', 'l', [[906, 1116], [906, 474]]],                              // zurück zur Reparatur
   ['E11b', 'F13'], ['F13', 'E13'], ['E13', 'F14'], ['F14', 'E14'],
-  ['E14', 'J3', 'r', 'r', [[2040, 1195], [2040, 657]]],                            // Teil erneut buchen
+  ['E14', 'J3', 'r', 'r', [[2340, 1195], [2340, 657]]],                            // Teil erneut buchen
 ];
 
 function epkBauen() {
@@ -396,16 +420,16 @@ function epkBauen() {
   const knoten = [...EPK_HAUPT, ...neben.map((n) => n.knoten)];
   return {
     id: 'epk',
-    breite: 2080, hoehe: 1250,
+    breite: 2380, hoehe: 1250,
     knoten,
     kanten: [...kantenAus(EPK_HAUPT, EPK_KANTEN), ...neben.map((n) => n.kante)],
     // Reihenfolge für „Weiter“: Hauptweg, dann die Zweige (Zusammenführungen ausgelassen)
-    reihenfolge: ['E1', 'F1', 'E2', 'F2', 'E3', 'F3', 'X1', 'E4', 'E5', 'F5', 'E6', 'F6', 'E7', 'F7', 'E8', 'F8', 'X2',
+    reihenfolge: ['E1', 'F1', 'E1q', 'F1q', 'E2', 'F2', 'E3', 'F3', 'X1', 'E4', 'E5', 'F5', 'E6', 'F6', 'E7', 'F7', 'E8', 'F8', 'X2',
       'E9a', 'F10', 'E10', 'F11', 'X3', 'E11a', 'F12', 'E12', 'E11b', 'F13', 'E13', 'F14', 'E14',
       'E9b', 'F15', 'E15', 'F16', 'X4', 'E16', 'E17'],
     // Freie Flächen für Legende und Beteiligte
-    legende: { x: 40, y: 720 },
-    beteiligte: { x: 1200, y: 40, breite: 860 },
+    legende: { x: 40, y: 740 },
+    beteiligte: { x: 1500, y: 40, breite: 860 },
   };
 }
 
@@ -413,66 +437,75 @@ function epkBauen() {
  * BPMN 2.0 – Pool „Werk“ mit Bahnen je Rolle, Lieferant als zugeklappter Pool
  * ================================================================== */
 const BAHNEN = [
-  { id: 'produktion', text: T('Produktion'), y0: 20, y1: 150 },
-  { id: 'schicht', text: T('Schichtleitung'), y0: 150, y1: 270 },
-  { id: 'instand', text: T('Instandhaltung'), y0: 270, y1: 510 },
-  { id: 'system', text: T('PitStop 01 (System)'), y0: 510, y1: 650 },
+  { id: 'produktion', text: T('Produktion'), y0: 20, y1: 210 },
+  { id: 'schicht', text: T('Schichtleitung'), y0: 210, y1: 330 },
+  { id: 'instand', text: T('Instandhaltung'), y0: 330, y1: 570 },
+  { id: 'system', text: T('PitStop 01 (System)'), y0: 570, y1: 710 },
 ];
 
 const BPMN_KNOTEN = [
-  { id: 'S1', art: 'start', x: 115, y: 85, text: T('Störung bemerkt'), k: 'stoerung-bemerkt', beschriftung: 'u' },
-  { id: 'T1', art: 'aufgabe', typ: 'benutzer', x: 235, y: 85, text: T('Maschine auswählen'), k: 'maschine-waehlen' },
-  { id: 'T2', art: 'aufgabe', typ: 'benutzer', x: 395, y: 85, text: T('Störung beschreiben und absenden'), k: 'stoerung-beschreiben' },
-  { id: 'T3', art: 'aufgabe', typ: 'service', x: 555, y: 580, text: T('Eingaben prüfen'), k: 'eingaben-pruefen' },
-  { id: 'G1', art: 'gateway', x: 680, y: 580, text: T('Eingaben gültig?'), k: 'eingaben-gueltig', beschriftung: 'u' },
-  { id: 'T4', art: 'aufgabe', typ: 'service', x: 805, y: 580, text: T('Meldung und Auftrag speichern'), k: 'meldung-speichern' },
-  { id: 'T5', art: 'aufgabe', typ: 'benutzer', x: 950, y: 210, text: T('Techniker zuweisen'), k: 'techniker-zuweisen' },
-  { id: 'T6', art: 'aufgabe', typ: 'senden', x: 1095, y: 580, text: T('Zuweisung speichern, Chat an Techniker'), k: 'zuweisung-speichern' },
-  { id: 'T7', art: 'aufgabe', typ: 'benutzer', x: 1240, y: 330, text: T('Reparatur beginnen'), k: 'reparatur-beginnen' },
-  { id: 'G2', art: 'gateway', x: 1355, y: 330, k: 'zusammen', vereinigung: true },
-  { id: 'T8', art: 'aufgabe', typ: 'benutzer', x: 1470, y: 330, text: T('Störung beheben, Checkliste abhaken'), k: 'stoerung-beheben' },
-  { id: 'G3', art: 'gateway', x: 1595, y: 330, text: T('Ersatzteil nötig?'), k: 'ersatzteil-noetig', beschriftung: 'o' },
-  { id: 'T9', art: 'aufgabe', typ: 'benutzer', x: 1595, y: 450, text: T('Ersatzteil buchen'), k: 'ersatzteil-buchen' },
-  { id: 'G4', art: 'gateway', x: 1595, y: 580, text: T('Bestand reicht?'), k: 'bestand-reicht', beschriftung: 'u' },
-  { id: 'T10', art: 'aufgabe', typ: 'service', x: 1460, y: 580, text: T('Teil vom Bestand abbuchen'), k: 'teil-abbuchen' },
-  { id: 'T11', art: 'aufgabe', typ: 'service', x: 1730, y: 580, text: T('Status „wartet auf Teil“, Teil bestellen'), k: 'teil-bestellen' },
-  { id: 'C1', art: 'zwischen', x: 1830, y: 450, text: T('Lieferung eingetroffen'), k: 'lieferung-eingetroffen', beschriftung: 'o' },
-  { id: 'T13', art: 'aufgabe', typ: 'benutzer', x: 1945, y: 450, text: T('Lieferung buchen'), k: 'lieferung-buchen' },
-  { id: 'T12', art: 'aufgabe', typ: 'benutzer', x: 2085, y: 330, text: T('Auftrag abschließen'), k: 'auftrag-abschliessen' },
-  { id: 'T14', art: 'aufgabe', typ: 'service', x: 2085, y: 580, text: T('Abschluss prüfen und speichern'), k: 'abschluss-pruefen' },
-  { id: 'G6', art: 'gateway', x: 2205, y: 580, text: T('Angaben vollständig?'), k: 'abschluss-gueltig', beschriftung: 'u' },
-  { id: 'END', art: 'ende', x: 2290, y: 580, text: T('Störung behoben'), k: 'stoerung-behoben', beschriftung: 'u' },
+  { id: 'S1', art: 'start', x: 105, y: 125, text: T('Störung bemerkt'), k: 'stoerung-bemerkt', beschriftung: 'u' },
+  // Meldeweg: Webseite (Karte) oder QR-Code an der Maschine – Beschriftung an den Kanten
+  { id: 'G0', art: 'gateway', x: 175, y: 125, k: 'meldeweg' },
+  { id: 'T1', art: 'aufgabe', typ: 'benutzer', x: 330, y: 80, text: T('Maschine auf der Karte auswählen'), k: 'maschine-waehlen' },
+  { id: 'T1q', art: 'aufgabe', typ: 'benutzer', x: 330, y: 170, text: T('QR-Code an der Maschine scannen'), k: 'qr-scannen' },
+  { id: 'G0b', art: 'gateway', x: 450, y: 125, k: 'zusammen', vereinigung: true },
+  { id: 'T2', art: 'aufgabe', typ: 'benutzer', x: 560, y: 125, text: T('Störung beschreiben und absenden'), k: 'stoerung-beschreiben' },
+  { id: 'T3', art: 'aufgabe', typ: 'service', x: 680, y: 640, text: T('Eingaben prüfen'), k: 'eingaben-pruefen' },
+  { id: 'G1', art: 'gateway', x: 795, y: 640, text: T('Eingaben gültig?'), k: 'eingaben-gueltig', beschriftung: 'u' },
+  { id: 'T4', art: 'aufgabe', typ: 'service', x: 910, y: 640, text: T('Meldung und Auftrag speichern'), k: 'meldung-speichern' },
+  { id: 'T5', art: 'aufgabe', typ: 'benutzer', x: 1030, y: 270, text: T('Techniker zuweisen'), k: 'techniker-zuweisen' },
+  { id: 'T6', art: 'aufgabe', typ: 'senden', x: 1140, y: 640, text: T('Zuweisung speichern, Chat an Techniker'), k: 'zuweisung-speichern' },
+  { id: 'T7', art: 'aufgabe', typ: 'benutzer', x: 1260, y: 390, text: T('Reparatur beginnen'), k: 'reparatur-beginnen' },
+  { id: 'G2', art: 'gateway', x: 1375, y: 390, k: 'zusammen', vereinigung: true },
+  { id: 'T8', art: 'aufgabe', typ: 'benutzer', x: 1490, y: 390, text: T('Störung beheben, Checkliste abhaken'), k: 'stoerung-beheben' },
+  { id: 'G3', art: 'gateway', x: 1615, y: 390, text: T('Ersatzteil nötig?'), k: 'ersatzteil-noetig', beschriftung: 'o' },
+  { id: 'T9', art: 'aufgabe', typ: 'benutzer', x: 1615, y: 510, text: T('Ersatzteil buchen'), k: 'ersatzteil-buchen' },
+  { id: 'G4', art: 'gateway', x: 1615, y: 640, text: T('Bestand reicht?'), k: 'bestand-reicht', beschriftung: 'u' },
+  { id: 'T10', art: 'aufgabe', typ: 'service', x: 1480, y: 640, text: T('Teil vom Bestand abbuchen'), k: 'teil-abbuchen' },
+  { id: 'T11', art: 'aufgabe', typ: 'service', x: 1750, y: 640, text: T('Status „wartet auf Teil“, Teil bestellen'), k: 'teil-bestellen' },
+  { id: 'C1', art: 'zwischen', x: 1850, y: 510, text: T('Lieferung eingetroffen'), k: 'lieferung-eingetroffen', beschriftung: 'o' },
+  { id: 'T13', art: 'aufgabe', typ: 'benutzer', x: 1965, y: 510, text: T('Lieferung buchen'), k: 'lieferung-buchen' },
+  { id: 'T12', art: 'aufgabe', typ: 'benutzer', x: 2105, y: 390, text: T('Auftrag abschließen'), k: 'auftrag-abschliessen' },
+  { id: 'T14', art: 'aufgabe', typ: 'service', x: 2105, y: 640, text: T('Abschluss prüfen und speichern'), k: 'abschluss-pruefen' },
+  { id: 'G6', art: 'gateway', x: 2225, y: 640, text: T('Angaben vollständig?'), k: 'abschluss-gueltig', beschriftung: 'u' },
+  { id: 'END', art: 'ende', x: 2310, y: 640, text: T('Störung behoben'), k: 'stoerung-behoben', beschriftung: 'u' },
 ];
 
 const JA = T('ja'), NEIN = T('nein');
 const BPMN_KANTEN = [
-  ['S1', 'T1', 'r', 'l'], ['T1', 'T2', 'r', 'l'],
-  ['T2', 'T3', 'u', 'l', [[395, 580]]],
+  ['S1', 'G0', 'r', 'l'],
+  ['G0', 'T1', 'o', 'l', [[175, 80]], { text: T('Webseite'), x: 186, y: 72 }],
+  ['G0', 'T1q', 'u', 'l', [[175, 170]], { text: T('QR-Code'), x: 186, y: 187 }],
+  ['T1', 'G0b', 'r', 'o', [[450, 80]]],
+  ['T1q', 'G0b', 'r', 'u', [[450, 170]]],
+  ['G0b', 'T2', 'r', 'l'],
+  ['T2', 'T3', 'u', 'l', [[560, 640]]],
   ['T3', 'G1', 'r', 'l'],
-  ['G1', 'T4', 'r', 'l', [], { text: JA, x: 708, y: 570 }],
-  ['G1', 'T2', 'o', 'r', [[680, 85]], { text: NEIN, x: 688, y: 540 }],
-  ['T4', 'T5', 'o', 'l', [[805, 210]]],
-  ['T5', 'T6', 'r', 'o', [[1095, 210]]],
-  ['T6', 'T7', 'r', 'u', [[1240, 580]]],
+  ['G1', 'T4', 'r', 'l', [], { text: JA, x: 823, y: 630 }],
+  ['G1', 'T2', 'o', 'r', [[795, 125]], { text: NEIN, x: 803, y: 600 }],
+  ['T4', 'T5', 'o', 'l', [[910, 270]]],
+  ['T5', 'T6', 'r', 'o', [[1140, 270]]],
+  ['T6', 'T7', 'r', 'u', [[1260, 640]]],
   ['T7', 'G2', 'r', 'l'], ['G2', 'T8', 'r', 'l'], ['T8', 'G3', 'r', 'l'],
-  ['G3', 'T12', 'r', 'l', [], { text: NEIN, x: 1623, y: 320 }],
-  ['G3', 'T9', 'u', 'o', [], { text: JA, x: 1603, y: 374 }],
+  ['G3', 'T12', 'r', 'l', [], { text: NEIN, x: 1643, y: 380 }],
+  ['G3', 'T9', 'u', 'o', [], { text: JA, x: 1623, y: 434 }],
   ['T9', 'G4', 'u', 'o'],
-  ['G4', 'T10', 'l', 'r', [], { text: JA, x: 1554, y: 570 }],
-  ['G4', 'T11', 'r', 'l', [], { text: NEIN, x: 1623, y: 570 }],
-  ['T10', 'G2', 'l', 'u', [[1355, 580]]],
-  ['T11', 'C1', 'o', 'l', [[1730, 450]]],
+  ['G4', 'T10', 'l', 'r', [], { text: JA, x: 1574, y: 630 }],
+  ['G4', 'T11', 'r', 'l', [], { text: NEIN, x: 1643, y: 630 }],
+  ['T10', 'G2', 'l', 'u', [[1375, 640]]],
+  ['T11', 'C1', 'o', 'l', [[1750, 510]]],
   ['C1', 'T13', 'r', 'l'],
-  ['T13', 'T9', 'o', 'o+30', [[1945, 390], [1625, 390]]],
+  ['T13', 'T9', 'o', 'o+30', [[1965, 450], [1645, 450]]],
   ['T12', 'T14', 'u', 'o'],
   ['T14', 'G6', 'r', 'l'],
-  ['G6', 'END', 'r', 'l', [], { text: JA, x: 2233, y: 570 }],
-  ['G6', 'T12', 'o', 'r', [[2205, 330]], { text: NEIN, x: 2213, y: 540 }],
+  ['G6', 'END', 'r', 'l', [], { text: JA, x: 2253, y: 630 }],
+  ['G6', 'T12', 'o', 'r', [[2225, 390]], { text: NEIN, x: 2233, y: 600 }],
 ];
 
 function bpmnBauen() {
-  const flaeche = { x0: 20, x1: 2340 };
-  const lieferant = { id: 'LIEF', art: 'pool', x0: 20, x1: 2340, y0: 690, y1: 750, text: T('Lieferant (außerhalb der App)'), k: 'lieferant' };
+  const flaeche = { x0: 20, x1: 2360 };
+  const lieferant = { id: 'LIEF', art: 'pool', x0: 20, x1: 2360, y0: 750, y1: 810, text: T('Lieferant (außerhalb der App)'), k: 'lieferant' };
   const nachId = Object.fromEntries(BPMN_KNOTEN.map((k) => [k.id, k]));
   const kanten = BPMN_KANTEN.map(([von, nach, vs, ns, ueber = [], beschriftung]) => ({
     von, nach, art: 'fluss',
@@ -481,22 +514,22 @@ function bpmnBauen() {
   }));
   // Nachrichtenflüsse zum bzw. vom Lieferanten (gestrichelt, über die Poolgrenze)
   kanten.push(
-    { von: 'T11', nach: 'LIEF', art: 'nachricht', punkte: [[1712, 611], [1712, 690]], beschriftung: { text: T('Bestellung'), x: 1702, y: 672, anker: 'end' } },
-    { von: 'LIEF', nach: 'C1', art: 'nachricht', punkte: [[1830, 690], [1830, 467]], beschriftung: { text: T('Lieferung'), x: 1840, y: 672, anker: 'start' } },
+    { von: 'T11', nach: 'LIEF', art: 'nachricht', punkte: [[1732, 671], [1732, 750]], beschriftung: { text: T('Bestellung'), x: 1722, y: 732, anker: 'end' } },
+    { von: 'LIEF', nach: 'C1', art: 'nachricht', punkte: [[1850, 750], [1850, 527]], beschriftung: { text: T('Lieferung'), x: 1860, y: 732, anker: 'start' } },
   );
   return {
     id: 'bpmn',
-    breite: 2360, hoehe: 840,
-    pool: { ...flaeche, y0: 20, y1: 650, text: T('Störungsbehebung im Werk') },
+    breite: 2380, hoehe: 900,
+    pool: { ...flaeche, y0: 20, y1: 710, text: T('Störungsbehebung im Werk') },
     bahnen: BAHNEN,
     lieferant,
     knoten: BPMN_KNOTEN,
     kanten,
     // Anmerkung an „Techniker zuweisen“
-    anmerkungen: [{ zu: 'T5', x: 1130, y: 168, text: T('oder Instandhaltung selbst: „Mir zuweisen“'), von: [1020, 188] }],
-    reihenfolge: ['S1', 'T1', 'T2', 'T3', 'G1', 'T4', 'T5', 'T6', 'T7', 'T8', 'G3', 'T9', 'G4', 'T10', 'T11', 'LIEF', 'C1', 'T13',
+    anmerkungen: [{ zu: 'T5', x: 1165, y: 228, text: T('oder Instandhaltung selbst: „Mir zuweisen“'), von: [1100, 248] }],
+    reihenfolge: ['S1', 'G0', 'T1', 'T1q', 'T2', 'T3', 'G1', 'T4', 'T5', 'T6', 'T7', 'T8', 'G3', 'T9', 'G4', 'T10', 'T11', 'LIEF', 'C1', 'T13',
       'T12', 'T14', 'G6', 'END'],
-    legende: { x: 40, y: 790 },
+    legende: { x: 40, y: 850 },
   };
 }
 

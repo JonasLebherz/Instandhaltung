@@ -41,7 +41,7 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
     '/statistik?von=2026-09-01&bis=2026-01-01', '/statistik?von=2030-01-01&bis=2030-02-01', '/statistik?standort=8', '/statistik?standort=abc',
     '/karte', '/karte?werk=ham', '/karte?werk=ham&halle=h2', '/karte?maschine=1', '/karte?werk=xyz&halle=q', '/karte?maschine=abc',
     '/karte/ham', '/karte/HAM', '/karte/ber', '/karte/ham/h2', '/karte/alb/h1?maschine=1', '/auftraege?standort=8', '/melden?standort=8',
-    '/statistik?werk=ham', '/statistik?werk=ham&halle=h2', '/statistik?maschine=5', '/statistik?werk=xyz', '/datenbasis', '/prozess', '/prozess?modell=bpmn', '/prozess?modell=xyz', '/mitarbeiter', '/login', '/karte?land=us', '/karte?land=xx', '/statistik?land=cn', '/statistik?land=xx']) {
+    '/statistik?werk=ham', '/statistik?werk=ham&halle=h2', '/statistik?maschine=5', '/statistik?werk=xyz', '/datenbasis', '/prozess', '/prozess?modell=bpmn', '/prozess?modell=ablauf', '/prozess?modell=xyz', '/mitarbeiter', '/login', '/karte?land=us', '/karte?land=xx', '/statistik?land=cn', '/statistik?land=xx']) {
     const r = await p.goto(BASE + url, { waitUntil: 'networkidle' });
     pruefe(`GET ${url}`, r.status() === 200, r.status());
   }
@@ -372,20 +372,21 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
   await p.goto(BASE + '/prozess'); await p.waitForSelector('.pm-buehne svg'); await p.waitForTimeout(500);
   pruefe('Prozessmodelle: Eintrag in der Seitenleiste (aktiv)', (await p.$('.leiste-link.aktiv[href="/prozess"]')) !== null);
   const pmAnzahl = async (art) => (await p.$$(`[data-knoten].pm-${art}`)).length;
-  pruefe('Prozessmodelle: EPK mit 14 Funktionen, 19 Ereignissen, 8 XOR-Konnektoren',
-    (await pmAnzahl('funktion')) === 14 && (await pmAnzahl('ereignis')) === 19 && (await pmAnzahl('xor')) === 8, await pmAnzahl('funktion'));
+  pruefe('Prozessmodelle: EPK mit 15 Funktionen, 20 Ereignissen, 9 XOR-Konnektoren (Meldeweg Webseite oder QR-Code)',
+    (await pmAnzahl('funktion')) === 15 && (await pmAnzahl('ereignis')) === 20 && (await pmAnzahl('xor')) === 9
+    && (await p.$('[data-knoten="F1q"]')) !== null, await pmAnzahl('funktion'));
   await p.click('.pm-weiter'); await p.waitForTimeout(300);
-  pruefe('Prozessmodelle: Start wählt das Startereignis (Rolle Produktion)', (await p.textContent('.pm-detail h3')) === 'Störung an Maschine bemerkt'
-    && (await p.textContent('.pm-detail .pm-rollen')).includes('Produktion') && (await p.textContent('.pm-zaehler')).includes('Schritt 1 von 37')
+  pruefe('Prozessmodelle: Start wählt das Startereignis (Rolle Produktion)', (await p.textContent('.pm-detail h3')) === 'Störung bemerkt am Arbeitsplatz'
+    && (await p.textContent('.pm-detail .pm-rollen')).includes('Produktion') && (await p.textContent('.pm-zaehler')).includes('Schritt 1 von 39')
     && (await p.$('[data-knoten="E1"].aktiv')) !== null);
   // Alle Schritte durchgehen und dabei Tabellen und Server-Aktionen sammeln
   const pmTabellen = new Set(); const pmCode = new Set();
-  for (let i = 0; i < 36; i += 1) {
+  for (let i = 0; i < 38; i += 1) {
     await p.click('.pm-weiter');
     (await p.$$eval('.pm-detail .info-tabellen code', (z) => z.map((x) => x.textContent))).forEach((x) => pmTabellen.add(x));
     const c = await p.$('.pm-detail .pm-code'); if (c) pmCode.add(await c.textContent());
   }
-  pruefe('Prozessmodelle: Weiter führt in 37 Schritten bis „Störung behoben“', (await p.textContent('.pm-detail h3')) === 'Störung behoben'
+  pruefe('Prozessmodelle: Weiter führt in 39 Schritten bis „Störung behoben“', (await p.textContent('.pm-detail h3')) === 'Störung behoben'
     && await p.isDisabled('.pm-weiter'));
   const pmListe = [...pmTabellen].map((x) => `'${x}'`).join(',');
   const pmVorhanden = Number(sql(`SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN (${pmListe})`));
@@ -400,10 +401,10 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
   await p.click('.pm-gesamt'); await p.waitForTimeout(700);
   await p.click('[data-knoten="F3"]'); await p.waitForTimeout(700);
   pruefe('Prozessmodelle: Klick auf einen Schritt zeigt Code und Tabellen', (await p.textContent('.pm-detail .pm-code')).includes('meldungAnlegen()')
-    && (await p.textContent('.pm-detail .info-tabellen')).includes('stoermeldung') && (await p.textContent('.pm-zaehler')).includes('Schritt 6 von 37'));
+    && (await p.textContent('.pm-detail .info-tabellen')).includes('stoermeldung') && (await p.textContent('.pm-zaehler')).includes('Schritt 8 von 39'));
   await p.click('.pm-umschalter [data-modell="bpmn"]'); await p.waitForTimeout(500);
   pruefe('Prozessmodelle: Wechsel zu BPMN behält den Schritt (Eingaben prüfen)', p.url().endsWith('/prozess?modell=bpmn')
-    && (await p.textContent('.pm-detail h3')) === 'Eingaben prüfen' && (await p.textContent('.pm-zaehler')).includes('Schritt 4 von 22')
+    && (await p.textContent('.pm-detail h3')) === 'Eingaben prüfen' && (await p.textContent('.pm-zaehler')).includes('Schritt 6 von 24')
     && (await p.$$('.pm-bahn')).length === 4);
   await p.click('.pm-gesamt'); await p.waitForTimeout(700);
   await p.click('[data-knoten="T9"]'); await p.waitForTimeout(300);
@@ -424,6 +425,51 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
     && pmVorher !== pmGezoomt && pmGezoomt !== pmGezogen && (await p.$('[data-knoten].aktiv')) === null, `${pmVorher} → ${pmGezoomt} → ${pmGezogen}`);
   await p.focus('.pm-buehne'); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(300);
   pruefe('Prozessmodelle: Pfeiltaste startet den Durchlauf', (await p.textContent('.pm-detail h3')) === 'Störung bemerkt');
+  await p.click('.pm-gesamt'); await p.waitForTimeout(700);
+  await p.click('[data-knoten="G0"]'); await p.waitForTimeout(300);
+  pruefe('Prozessmodelle: BPMN-Gateway „Webseite oder QR-Code?“ mit beiden Wegen', (await p.textContent('.pm-detail h3')) === 'Webseite oder QR-Code?'
+    && (await p.$('[data-knoten="T1q"]')) !== null && (await p.textContent('.pm-kanten')).includes('QR-Code'));
+  await p.focus('.pm-buehne'); await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(300);
+
+  // Ablauf: der Prozess als Animation, rechts das Modell und die Elemente der Szene
+  await p.click('.pm-umschalter [data-modell="ablauf"]'); await p.waitForSelector('.ab-szene');
+  pruefe('Prozessmodelle: Ablauf startet beim gewählten Schritt (Szene 1, BPMN mitlaufend)', p.url().endsWith('/prozess?modell=ablauf')
+    && (await p.getAttribute('.ab-szene', 'data-szene')) === 'stoerung' && (await p.getAttribute('.ab-mini-schalter [data-mini="bpmn"]', 'aria-pressed')) === 'true'
+    && (await p.$('.ab-mini [data-knoten="S1"].aktiv')) !== null && (await p.getAttribute('.ab-abspielen', 'aria-pressed')) === 'true');
+  await p.click('.ab-abspielen'); await p.waitForTimeout(200);
+  pruefe('Prozessmodelle: Pause hält die Animation an', (await p.getAttribute('.ab-abspielen', 'aria-pressed')) === 'false'
+    && (await p.$('.ab-buehne.pausiert')) !== null);
+  // Jede Szene durchgehen: zusammen zeigen die Szenen jedes Element beider Modelle
+  const abAlle = async (art) => {
+    await p.click(`.ab-mini-schalter [data-mini="${art}"]`); await p.waitForTimeout(200);
+    const gesehen = new Set();
+    for (let i = 0; i < 13; i += 1) {
+      await p.click(`.ab-segment >> nth=${i}`); await p.waitForTimeout(60);
+      (await p.$$eval('.ab-element[data-element]', (z) => z.map((x) => x.dataset.element))).forEach((x) => gesehen.add(x));
+    }
+    const alle = await p.$$eval('.ab-mini [data-knoten]:not(.pm-org):not(.pm-system):not(.pm-info)', (z) => z.map((x) => x.dataset.knoten));
+    return { fehlt: alle.filter((x) => !gesehen.has(x)), zuviel: [...gesehen].filter((x) => !alle.includes(x)) };
+  };
+  const abEpk = await abAlle('epk');
+  const abBpmn = await abAlle('bpmn');
+  pruefe('Prozessmodelle: 13 Szenen zeigen alle Elemente von EPK und BPMN', !abEpk.fehlt.length && !abEpk.zuviel.length && !abBpmn.fehlt.length && !abBpmn.zuviel.length
+    && (await p.textContent('.ab-zaehler')).includes('Szene 13 von 13') && await p.isDisabled('.ab-weiter'), JSON.stringify([abEpk, abBpmn]));
+  await p.click('.ab-mini-schalter [data-mini="epk"]');
+  await p.click('.ab-segment >> nth=0'); await p.click('.ab-weiter'); await p.waitForTimeout(3000);
+  pruefe('Prozessmodelle: Szene „Maschine erfassen“ hebt die Elemente nacheinander hervor (Webseite, dann QR-Code)',
+    (await p.getAttribute('.ab-szene', 'data-szene')) === 'erfassen' && (await p.getAttribute('.ab-element.aktiv', 'data-element')) === 'F1q'
+    && (await p.$('.ab-element.erledigt[data-element="F1"]')) !== null && (await p.$('.ab-mini [data-knoten="F1q"].aktiv')) !== null
+    && (await p.textContent('.ab-szene')).includes('QR-Code'), await p.getAttribute('.ab-element.aktiv', 'data-element'));
+  await p.click('.ab-segment >> nth=0'); await p.click('.ab-abspielen'); await p.waitForTimeout(6600);
+  pruefe('Prozessmodelle: Abspielen wechselt am Ende der Szene zur nächsten', (await p.getAttribute('.ab-szene', 'data-szene')) === 'erfassen'
+    && (await p.textContent('.ab-zaehler')).includes('Szene 2 von 13'));
+  await p.click('.ab-mini-schalter [data-mini="bpmn"]');
+  await p.click('.ab-segment >> nth=9'); await p.click('.ab-element[data-element="T10"]'); await p.waitForTimeout(300);
+  pruefe('Prozessmodelle: Klick auf ein Element springt in der Szene dorthin', (await p.getAttribute('.ab-element.aktiv', 'data-element')) === 'T10'
+    && (await p.textContent('.ab-detail')).includes('lagerbestand'));
+  await p.click('.pm-umschalter [data-modell="bpmn"]'); await p.waitForSelector('.pm-buehne svg'); await p.waitForTimeout(500);
+  pruefe('Prozessmodelle: zurück zu BPMN mit dem Element aus dem Ablauf', (await p.textContent('.pm-detail h3')) === 'Teil vom Bestand abbuchen'
+    && p.url().endsWith('/prozess?modell=bpmn'));
 
   // 16. Dunkelmodus umschalten
   await p.click('button[aria-label^="Darstellung"]');
@@ -472,6 +518,9 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
   await p.click('[data-knoten="T5"]'); await p.waitForTimeout(300);
   pruefe('Sprache: Prozessmodelle auf Englisch', (await p.textContent('h1')) === 'Process models'
     && (await p.textContent('.pm-detail h3')) === 'Assign technician' && (await p.textContent('.pm-bahnen')).includes('Shift lead'));
+  await p.goto(BASE + '/prozess?modell=ablauf'); await p.waitForSelector('.ab-szene');
+  pruefe('Sprache: Ablauf auf Englisch', (await p.textContent('.ab-titel-text')) === 'Machine breaks down'
+    && (await p.textContent('.ab-abspielen')).includes('Pause') && (await p.textContent('.ab-zaehler')).includes('Scene 1 of 13'));
   await p.goto(BASE + '/statistik'); await p.waitForTimeout(1000);
   await p.click('button[aria-label^="Language"]');
   await p.click('.aufklapp-menue button[lang="de"]'); await p.waitForTimeout(1500);

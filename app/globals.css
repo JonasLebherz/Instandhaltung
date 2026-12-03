@@ -3338,6 +3338,220 @@ html[data-leiste="zu"] .leiste-kbd { display: none; }
     .pm-leiste .btn { padding: 6px 10px; }
 }
 
+/* ---------------------------------------------------------------------
+   Prozessmodelle – Ablauf (app/prozess/ProzessAblauf.js, AblaufSzenen.js)
+   Animation je Szene als SVG. Zeitpunkt jedes Teils: --f (Bruchteil der Szenendauer --d),
+   Sprung in die Szene: --t0. Grundzustand = Endbild (Animationen mit „backwards“), deshalb
+   bleibt bei prefers-reduced-motion das fertige Bild stehen.
+   --------------------------------------------------------------------- */
+:root {
+    --ab-gehaeuse: #e3e6ea; --ab-gehaeuse-rand: #8f979f; --ab-fenster: #cfe2ec; --ab-dunkel: #3a3d42;
+    --ab-schirm: #f3f5f7; --ab-schirm-licht: #6fb3c6; --ab-boden: #c6c6cc; --ab-haut: #e5b591;
+    --ab-gelaende: #e2eadb; --ab-halle: #cbd1d8; --ab-karton: #c9a46a; --ab-rauch: rgba(80, 80, 88, .32);
+    --ab-auf-gelb: #1d1d1f;
+}
+:root[data-theme="dark"] {
+    --ab-gehaeuse: #3a3e44; --ab-gehaeuse-rand: #737b84; --ab-fenster: #233a4a; --ab-dunkel: #686d75;
+    --ab-schirm: #2a2d33; --ab-schirm-licht: #2f7385; --ab-boden: #4a4a50; --ab-haut: #c39373;
+    --ab-gelaende: #25321f; --ab-halle: #3d434b; --ab-karton: #9a7a48; --ab-rauch: rgba(210, 210, 220, .28);
+}
+
+.ab-buehne { border: 1px solid var(--linie); border-radius: var(--radius-feld); background: var(--pm-grund); overflow: hidden; outline: none; }
+.ab-buehne:focus-visible { box-shadow: 0 0 0 3px var(--akzent-ring); }
+.ab-kopf { display: flex; align-items: center; gap: 10px; padding: 12px 16px 0; }
+.ab-nummer { font-size: .8rem; font-weight: 700; font-variant-numeric: tabular-nums; background: var(--text); color: var(--karte-solid);
+    border-radius: 6px; padding: 2px 7px; }
+.ab-titel-text { font-weight: 600; }
+.ab-szene { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; }
+
+/* Fortschritt: ein Balken je Szene (wie die Schritt-Leiste beim Melden) */
+.ab-fortschritt { display: flex; gap: 4px; margin-top: 10px; }
+.ab-segment { position: relative; flex: 1; height: 20px; padding: 7px 0; border: 0; background: none; cursor: pointer; }
+.ab-segment::before { content: ''; display: block; height: 6px; border-radius: 3px; background: var(--fuellung-hover); }
+.ab-segment.fertig::before { background: var(--text-leise); }
+.ab-segment:hover::before { background: var(--text-leise); }
+.ab-segment:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; border-radius: 4px; }
+.ab-fuellung { position: absolute; left: 0; right: 0; top: 7px; height: 6px; border-radius: 3px; background: var(--text);
+    transform-origin: left center; animation: ab-fuellen var(--d) linear backwards; animation-delay: calc(0ms - var(--t0)); }
+.ab-fuellung.pausiert { animation-play-state: paused; }
+@keyframes ab-fuellen { from { transform: scaleX(0); } }
+.ab-raster .pm-leiste .pm-zaehler { flex: 1; }
+
+/* Rechts: kleines Modell, Szene, Elemente */
+.ab-mini-kopf { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.ab-mini-kopf .pm-art { margin: 0; }
+.ab-mini-schalter button { font-size: .8rem; padding: 3px 10px; }
+.ab-mini { height: 210px; border: 1px solid var(--linie); border-radius: var(--radius-feld); background: var(--pm-grund); overflow: hidden; margin-bottom: 14px; }
+.ab-mini .pm-knoten { transition: opacity .3s; }
+.ab-mini .pm-knoten:not(.in-szene):not(.pm-pool-knoten) { opacity: .4; }
+.ab-mini .pm-knoten.erledigt .pm-form { stroke: var(--text-leise); stroke-width: 2.2; }
+.ab-elemente { list-style: none; padding: 0; margin: 0 0 14px; display: flex; flex-direction: column; gap: 3px; }
+.ab-element { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border: 1px solid transparent;
+    border-radius: 8px; padding: 6px 8px; color: var(--text); font: inherit; font-size: .875rem; line-height: 1.3; transition: background .2s, border-color .2s; }
+.ab-element:hover { background: var(--fuellung); }
+.ab-element.aktiv { background: var(--akzent-zart); border-color: var(--akzent-ring); }
+.ab-element.erledigt { color: var(--text-leise); }
+.ab-element-art { display: block; font-size: .75rem; color: var(--text-leise); }
+.ab-symbol { flex: 0 0 30px; width: 30px; height: 20px; }
+.ab-symbol .pm-form { stroke-width: 1.4; }
+.ab-symbol.pm-ende .pm-form { stroke-width: 3; }
+.sprach-schalter.pm-umschalter button .bi { margin-right: 2px; }
+
+/* Schrift in den Szenen */
+.ab-text { font-size: 13px; fill: var(--text); }
+.ab-klein { font-size: 11.5px; fill: var(--text); }
+.ab-leise { fill: var(--text-leise); }
+.ab-fett { font-weight: 600; }
+.ab-titel { font-size: 15px; font-weight: 600; fill: var(--text); }
+.ab-ueber { font-size: 14px; font-weight: 600; fill: var(--text-leise); }
+.ab-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; fill: var(--text); }
+.ab-gut { fill: var(--gruen); }
+.ab-schlecht { fill: var(--rot); }
+.ab-link { fill: var(--akzent); text-decoration: underline; }
+
+/* Formen in den Szenen */
+.ab-boden { stroke: var(--ab-boden); stroke-width: 2; }
+.ab-strasse { stroke: var(--ab-boden); stroke-width: 3; stroke-dasharray: 14 10; }
+.ab-trenner { stroke: var(--linie); stroke-width: 1.2; stroke-dasharray: 4 4; }
+.ab-saeule, .ab-saeulen-kopf, .ab-pult, .ab-nabe, .ab-geraet, .ab-rad { fill: var(--ab-dunkel); }
+.ab-licht-aus { fill: rgba(128, 128, 136, .35); }
+.ab-licht-rot { fill: var(--raum-ampel-rot); filter: drop-shadow(0 0 5px var(--raum-ampel-rot)); }
+.ab-licht-gruen { fill: var(--raum-ampel-gruen); filter: drop-shadow(0 0 5px var(--raum-ampel-gruen)); }
+.ab-gehaeuse, .ab-server { fill: var(--ab-gehaeuse); stroke: var(--ab-gehaeuse-rand); stroke-width: 1.5; }
+.ab-fenster { fill: var(--ab-fenster); stroke: var(--ab-gehaeuse-rand); stroke-width: 1.2; }
+.ab-zahnrad { fill: none; stroke: var(--ab-dunkel); stroke-width: 7; stroke-dasharray: 4 3.85; }
+.ab-bildschirm { fill: var(--ab-schirm-licht); }
+.ab-nothalt { fill: var(--rot); }
+.ab-taster { fill: var(--gruen); }
+.ab-sockel { fill: var(--ab-gehaeuse-rand); }
+.ab-qr-dunkel { fill: var(--qr-dunkel); }
+.ab-qr-hell { fill: var(--qr-hell); }
+.ab-qr-rand { stroke: var(--ab-gehaeuse-rand); stroke-width: .8; }
+.ab-bein, .ab-arm { fill: none; stroke: var(--ab-dunkel); stroke-width: 6; stroke-linecap: round; }
+.ab-rolle-produktion { --rolle: var(--orange); }
+.ab-rolle-schichtleitung { --rolle: var(--lila); }
+.ab-rolle-instandhaltung { --rolle: var(--blau); }
+.ab-koerper, .ab-helm { fill: var(--rolle); }
+.ab-reflex { fill: rgba(255, 255, 255, .75); }
+.ab-kopf { fill: var(--ab-haut); }
+.ab-blase, .ab-chip, .ab-oder, .ab-knopf-zweit, .ab-chat-link { fill: var(--karte-solid); stroke: var(--linie); stroke-width: 1.2; }
+.ab-blase-text { font-size: 15px; font-weight: 700; fill: var(--rot); }
+.ab-chip-gut { fill: var(--gruen-bg); stroke: var(--gruen); }
+.ab-schirm { fill: var(--ab-schirm); }
+.ab-schirm-kopf { fill: var(--fuellung-hover); }
+.ab-einschub { fill: var(--pm-weiss); stroke: var(--ab-gehaeuse-rand); stroke-width: 1; }
+.ab-led { fill: var(--gruen); }
+.ab-schlitz { stroke: var(--ab-gehaeuse-rand); stroke-width: 2; stroke-dasharray: 3 3; }
+.ab-db { fill: var(--pm-info); stroke: var(--pm-info-rand); stroke-width: 1.5; }
+.ab-db-deckel { fill: var(--pm-weiss); stroke: var(--pm-info-rand); stroke-width: 1.5; }
+.ab-db-ring { fill: none; stroke: var(--pm-info-rand); stroke-width: 1.2; }
+.ab-karte { fill: var(--karte-solid); stroke: var(--linie); stroke-width: 1.2; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .08)); }
+.ab-tabelle-kopf { fill: var(--pm-info); }
+.ab-pill-grau { fill: var(--grau-bg); stroke: var(--grau); }
+.ab-pill-blau { fill: var(--blau-bg); stroke: var(--blau); }
+.ab-pill-lila { fill: var(--lila-bg); stroke: var(--lila); }
+.ab-pill-orange { fill: var(--orange-bg); stroke: var(--orange); }
+.ab-pill-gruen { fill: var(--gruen-bg); stroke: var(--gruen); }
+.ab-pill { stroke-width: 1; }
+.ab-pill-text { font-size: 11.5px; font-weight: 600; fill: var(--text); }
+.ab-haken-gut { fill: var(--gruen); }
+.ab-haken-schlecht { fill: var(--rot); }
+.ab-haken { fill: none; stroke: var(--akzent-text); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.ab-raute { fill: var(--pm-weiss); stroke: var(--pm-linie); stroke-width: 1.6; }
+.ab-raute-x { stroke: var(--pm-linie); stroke-width: 2.2; stroke-linecap: round; }
+.ab-pfeil { fill: none; stroke: var(--pm-linie); stroke-width: 1.6; }
+.ab-pfeil-alt { stroke: var(--pm-leise); stroke-dasharray: 6 4; }
+.ab-spitze { fill: var(--pm-linie); }
+.ab-kaestchen { fill: var(--pm-weiss); stroke: var(--feld-rand); stroke-width: 1.2; }
+.ab-feld { fill: var(--feld-bg); stroke: var(--feld-rand); stroke-width: 1.2; }
+.ab-zeiger { fill: var(--text); stroke: var(--karte-solid); stroke-width: 1.2; stroke-linejoin: round; }
+.ab-welle-kreis { fill: none; stroke: var(--text); stroke-width: 2; }
+.ab-gelaende { fill: var(--ab-gelaende); }
+.ab-halle { fill: var(--ab-halle); stroke: var(--ab-gehaeuse-rand); stroke-width: .8; }
+.ab-plan-maschine { fill: var(--pm-weiss); stroke: var(--gruen); stroke-width: 1; }
+.ab-plan-maschine.gewaehlt { fill: var(--melde); stroke: var(--ab-auf-gelb); stroke-width: 1.4; }
+.ab-scanlinie { fill: var(--rot); }
+.ab-warnung { fill: var(--melde); stroke: var(--ab-auf-gelb); stroke-width: 1.5; stroke-linejoin: round; }
+.ab-warnung-text { font-size: 22px; font-weight: 800; fill: var(--ab-auf-gelb); }
+.ab-funke { fill: none; stroke: var(--raum-ampel-orange); stroke-width: 2.4; stroke-linecap: round; }
+.ab-rauch-kreis { fill: var(--ab-rauch); }
+.ab-prio-rot { fill: var(--raum-ampel-rot); }
+.ab-prio-orange { fill: var(--raum-ampel-orange); }
+.ab-prio-blau { fill: var(--raum-ampel-blau); }
+.ab-prio-ring { fill: none; stroke: var(--text); stroke-width: 2; }
+.ab-foto { fill: var(--pm-info); }
+.ab-foto-sonne { fill: var(--melde); }
+.ab-foto-berg { fill: var(--pm-info-rand); }
+.ab-knopf, .ab-flieger, .ab-paket, .ab-chat { fill: var(--akzent-flaeche); }
+.ab-knopf-text { font-size: 13px; font-weight: 600; fill: var(--akzent-text); }
+.ab-chat-punkt { fill: var(--akzent-text); }
+.ab-chat-zeilen { fill: none; stroke: var(--akzent-text); stroke-width: 2; stroke-linecap: round; }
+.ab-umschlag { fill: var(--pm-weiss); stroke: var(--pm-linie); stroke-width: 1.2; }
+.ab-umschlag-falz { fill: none; stroke: var(--pm-linie); stroke-width: 1.2; }
+.ab-kartenpunkt { fill: var(--raum-ampel-rot); }
+.ab-kartenpunkt-text, .ab-zahl-text { font-size: 12px; font-weight: 700; fill: var(--akzent-text); }
+.ab-zahl { fill: var(--rot); }
+.ab-zeile { fill: var(--pm-weiss); stroke: var(--linie); stroke-width: 1; }
+.ab-zeile.gewaehlt { fill: var(--akzent-zart); stroke: var(--akzent); }
+.ab-avatar { fill: var(--blau-bg); stroke: var(--blau); stroke-width: 1.2; }
+.ab-uhr, .ab-uhr-zeiger { fill: none; stroke: var(--text); stroke-width: 1.6; stroke-linecap: round; }
+.ab-zeitachse { stroke: var(--pm-linie); stroke-width: 2; }
+.ab-punkt-rot { fill: var(--rot); }
+.ab-punkt-blau { fill: var(--blau); }
+.ab-klammer { fill: none; stroke: var(--pm-leise); stroke-width: 1.3; }
+.ab-schluessel-stiel { stroke: var(--ab-gehaeuse-rand); stroke-width: 6; stroke-linecap: round; }
+.ab-schluessel-kopf { fill: none; stroke: var(--ab-gehaeuse-rand); stroke-width: 4; }
+.ab-lieferant { fill: var(--pm-system); stroke: var(--pm-system-rand); stroke-width: 1.4; }
+.ab-tor { fill: var(--pm-system-rand); }
+.ab-lkw-kasten { fill: var(--pm-weiss); stroke: var(--ab-gehaeuse-rand); stroke-width: 1.4; }
+.ab-lkw-kabine { fill: var(--blau); }
+.ab-regal-pfosten { fill: var(--blau); }
+.ab-regal-boden { fill: var(--orange); }
+.ab-kiste { fill: var(--ab-karton); stroke: rgba(0, 0, 0, .18); stroke-width: 1; }
+.ab-kiste.gewaehlt { stroke: var(--text); stroke-width: 1.6; }
+.ab-geist { fill: var(--rot-bg); stroke: var(--rot); stroke-width: 1.2; stroke-dasharray: 3 2; }
+.ab-balken { fill: var(--pm-leise); opacity: .45; }
+.ab-balken.neu { fill: var(--gruen); opacity: 1; }
+
+/* Bewegung: Grundzustand = Endbild, Verzögerung aus --f, --d und --t0 */
+.ab-ein { animation: ab-ein .45s cubic-bezier(.2, .7, .2, 1) backwards; }
+.ab-pop { transform-box: fill-box; transform-origin: center; animation: ab-pop .45s cubic-bezier(.3, 1.5, .5, 1) backwards; }
+.ab-weg { opacity: 0; animation: ab-weg .3s ease backwards; }
+.ab-flug { animation: ab-flug calc(var(--d) * var(--l, .2)) cubic-bezier(.45, 0, .25, 1) backwards; }
+.ab-tippen { transform-box: fill-box; transform-origin: left center; animation: ab-tippen calc(var(--d) * var(--l, .25)) steps(30) backwards; }
+.ab-druck { transform-box: fill-box; transform-origin: center; animation: ab-druck .35s ease backwards; }
+.ab-welle { opacity: 0; transform-box: fill-box; transform-origin: center; animation: ab-welle .6s ease-out backwards; }
+.ab-zoomen { transform: var(--ende); animation: ab-zoomen calc(var(--d) * var(--l, .3)) cubic-bezier(.45, 0, .25, 1) backwards; }
+.ab-scan { animation: ab-scan .6s ease-in-out 4 alternate backwards; }
+.ab-wackeln { transform-box: fill-box; transform-origin: center; animation: ab-wackeln .3s linear 3 backwards; }
+.ab-schrauben { animation: ab-schrauben .8s ease-in-out 6 backwards; }
+.ab-ein, .ab-pop, .ab-weg, .ab-flug, .ab-tippen, .ab-druck, .ab-welle, .ab-zoomen, .ab-scan, .ab-wackeln, .ab-schrauben {
+    animation-delay: calc(var(--d) * var(--f, 0) - var(--t0, 0ms));
+}
+.ab-blink { animation: ab-blink 1s steps(1) infinite; }
+.ab-dreht { transform-box: fill-box; transform-origin: center; animation: ab-dreht 2.4s linear infinite; }
+.ab-rauch { animation: ab-rauch 2.2s ease-out infinite; }
+.ab-led { animation: ab-blink 1.6s steps(1) infinite; }
+@keyframes ab-ein { from { opacity: 0; transform: translateY(6px); } }
+@keyframes ab-pop { from { opacity: 0; transform: scale(.3); } }
+@keyframes ab-weg { from { opacity: 1; } }
+@keyframes ab-flug { from { transform: translate(var(--dx), var(--dy)); } }
+@keyframes ab-tippen { from { transform: scaleX(0); } }
+@keyframes ab-druck { 45% { transform: scale(.92); } }
+@keyframes ab-welle { 0% { opacity: 0; } 1% { opacity: 1; transform: scale(.3); } 100% { opacity: 0; transform: scale(1.8); } }
+@keyframes ab-zoomen { from { transform: none; } }
+@keyframes ab-scan { to { transform: translateY(40px); } }
+@keyframes ab-wackeln { 25% { transform: rotate(-4deg); } 75% { transform: rotate(4deg); } }
+@keyframes ab-schrauben { 50% { transform: rotate(-30deg); } }
+@keyframes ab-blink { 50% { opacity: .25; } }
+@keyframes ab-dreht { to { transform: rotate(360deg); } }
+@keyframes ab-rauch { 0% { opacity: 0; transform: translateY(8px); } 40% { opacity: 1; } 100% { opacity: 0; transform: translateY(-16px); } }
+.ab-buehne.pausiert * { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) {
+    .ab-szene *, .ab-fuellung { animation: none !important; }
+    .ab-mini .pm-kamera { transition: none; }
+}
+
 /* =====================================================================
    Fehlerseiten (app/not-found.js 404, app/error.js 500): sachlich, Code groß, Wege zurück
    ===================================================================== */
