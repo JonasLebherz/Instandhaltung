@@ -174,7 +174,7 @@ export default function Chat({ ich, personen, mit, onMit }) {
   return (
     <section className="karte chat" style={{ '--i': 5 }}>
       <h2 className="abschnitt-titel">{t('Nachrichten')}</h2>
-      <p className="klein">{t('Du schreibst als {name}.', { name: ich.name })}</p>
+      <p className="klein">{t('Absender: {name}', { name: ich.name })}</p>
       <input type="search" className="form-control mb-2" value={suche} onChange={(e) => setSuche(e.target.value)}
              placeholder={t('Neue Nachricht: Person suchen …')} aria-label={t('Person suchen')} />
       {treffer.length > 0 && (
