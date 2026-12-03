@@ -3217,6 +3217,128 @@ html[data-leiste="zu"] .leiste-kbd { display: none; }
 @media (max-width: 767.98px) { .suche-hintergrund { padding-top: 8vh; } .suche-zusatz { display: none; } .suche-fuss { display: none; } }
 
 /* =====================================================================
+   Prozessmodelle (app/prozess): EPK und BPMN des Störungsprozesses zum Durchklicken
+   Farben der EPK wie in der Notation üblich: Ereignis rosa, Funktion grün, Organisationseinheit gelb,
+   Informationsobjekt blau, Anwendungssystem grau. BPMN schwarz-weiß mit Bahnen je Rolle.
+   ===================================================================== */
+:root {
+    --pm-grund: #fbfbfc; --pm-linie: #3a3a3f; --pm-leise: #75757c; --pm-feld: rgba(0, 0, 0, .025);
+    --pm-ereignis: #f8dce9; --pm-ereignis-rand: #a3386f;
+    --pm-funktion: #d8efde; --pm-funktion-rand: #2c7a4b;
+    --pm-org: #fcefc2; --pm-org-rand: #94700a;
+    --pm-system: #e7e9ed; --pm-system-rand: #5d646e;
+    --pm-info: #dbe9f8; --pm-info-rand: #3a69a2;
+    --pm-weiss: #ffffff; --pm-bahn-kopf: #f0f0f3; --pm-pool-rand: #8e8e96;
+}
+:root[data-theme="dark"] {
+    --pm-grund: #19191c; --pm-linie: #d2d2d8; --pm-leise: #94949c; --pm-feld: rgba(255, 255, 255, .035);
+    --pm-ereignis: #46233a; --pm-ereignis-rand: #e58ab9;
+    --pm-funktion: #1f3b2a; --pm-funktion-rand: #6bc28b;
+    --pm-org: #3d3518; --pm-org-rand: #dcbd57;
+    --pm-system: #2d3036; --pm-system-rand: #a6acb5;
+    --pm-info: #1e2e42; --pm-info-rand: #86b3e6;
+    --pm-weiss: #232327; --pm-bahn-kopf: #29292d; --pm-pool-rand: #6c6c74;
+}
+.pm-raster { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 22px; align-items: start; }
+@media (max-width: 1199.98px) { .pm-raster { grid-template-columns: minmax(0, 1fr); } }
+.pm-umschalter button { min-width: 64px; }
+/* Bühne: das Modell liegt in einer Gruppe, die per Transform verschoben/gezoomt wird („Kamera“) */
+.pm-buehne {
+    position: relative; height: clamp(420px, 66vh, 680px); overflow: hidden;
+    border: 1px solid var(--linie); border-radius: var(--radius-feld); background: var(--pm-grund);
+    cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; outline: none;
+}
+.pm-buehne:focus-visible { box-shadow: 0 0 0 4px var(--akzent-ring); }
+.pm-svg { display: block; font-family: inherit; }
+.pm-kamera { transition: transform .55s cubic-bezier(.22, .8, .24, 1); }
+.pm-buehne.sofort .pm-kamera { transition: none; }
+.pm-legende, .pm-beteiligte, .pm-anmerkung, .pm-bahnen > rect, .pm-bahnen > g:not(.pm-knoten), .pm-bahnen > text { pointer-events: none; }
+
+/* Formen */
+.pm-form { stroke-width: 1.5; transition: stroke-width .15s; }
+.pm-form-linie { stroke-width: 1.3; }
+.pm-ereignis .pm-form { fill: var(--pm-ereignis); stroke: var(--pm-ereignis-rand); }
+.pm-funktion .pm-form { fill: var(--pm-funktion); stroke: var(--pm-funktion-rand); }
+.pm-org .pm-form { fill: var(--pm-org); stroke: var(--pm-org-rand); }
+.pm-org .pm-form-linie { stroke: var(--pm-org-rand); }
+.pm-system .pm-form { fill: var(--pm-system); stroke: var(--pm-system-rand); }
+.pm-system .pm-form-linie { stroke: var(--pm-system-rand); }
+.pm-info .pm-form { fill: var(--pm-info); stroke: var(--pm-info-rand); }
+.pm-xor .pm-form, .pm-aufgabe .pm-form, .pm-gateway .pm-form, .pm-start .pm-form, .pm-ende .pm-form,
+.pm-zwischen .pm-form, .pm-zwischen .pm-form-innen { fill: var(--pm-weiss); stroke: var(--pm-linie); }
+.pm-xor-text { fill: var(--pm-linie); font-weight: 700; letter-spacing: .02em; }
+.pm-gateway-x { stroke: var(--pm-linie); stroke-width: 2.6; stroke-linecap: round; }
+.pm-ende .pm-form { stroke-width: 4; }
+.pm-zwischen .pm-form-innen { stroke-width: 1.2; }
+.pm-zwischen .pm-form-linie { stroke: var(--pm-linie); }
+.pm-symbol circle, .pm-symbol path { fill: none; stroke: var(--pm-linie); stroke-width: 1.3; }
+.pm-symbol .pm-zahnrad { stroke-width: 2.6; stroke-dasharray: 2 1.6; }
+.pm-symbol-voll rect { fill: var(--pm-linie); }
+.pm-umschlag-falz { fill: none; stroke: var(--pm-weiss); stroke-width: 1.2; }
+.pm-pool-knoten .pm-form { fill: var(--pm-feld); stroke: var(--pm-linie); }
+.pm-text { fill: var(--text); }
+.pm-text-leise, .pm-text .pm-text-leise { fill: var(--text-leise); }
+.pm-text-aussen { font-weight: 500; }
+.pm-kanten-text { fill: var(--text-leise); font-weight: 600; }
+
+/* Kanten: Kontrollfluss durchgezogen, Datenfluss gestrichelt grau, Nachrichtenfluss gestrichelt mit Kreis */
+.pm-kante path { fill: none; stroke: var(--pm-linie); stroke-width: 1.4; stroke-linejoin: round; transition: stroke .2s, stroke-width .2s; }
+.pm-kante-zuordnung path { stroke: var(--pm-leise); stroke-width: 1.2; }
+.pm-kante-daten path { stroke: var(--pm-leise); stroke-width: 1.2; stroke-dasharray: 5 3; }
+.pm-kante-nachricht path { stroke-dasharray: 7 4; }
+.pm-kante.aktiv path { stroke: var(--akzent); stroke-width: 2.4; }
+.pm-assoziation { fill: none; stroke: var(--pm-leise); stroke-width: 1.2; stroke-dasharray: 2 3; }
+.pm-klammer { fill: none; stroke: var(--pm-leise); stroke-width: 1.3; }
+.pm-spitze { fill: var(--pm-linie); }
+.pm-spitze-aktiv { fill: var(--akzent); }
+.pm-spitze-leise { fill: var(--pm-leise); }
+.pm-spitze-offen { fill: var(--pm-grund); stroke: var(--pm-linie); stroke-width: 1.2; }
+.pm-spitze-offen.aktiv { stroke: var(--akzent); }
+
+/* Pool und Bahnen (BPMN) */
+.pm-pool, .pm-bahn { fill: none; stroke: var(--pm-pool-rand); stroke-width: 1.2; }
+.pm-pool-kopf, .pm-bahn-kopf { fill: var(--pm-bahn-kopf); stroke: var(--pm-pool-rand); stroke-width: 1; }
+.pm-bahn-text { fill: var(--text); font-weight: 600; }
+.pm-feld { fill: var(--pm-feld); stroke: var(--linie); stroke-width: 1; }
+.pm-feld-titel { fill: var(--text); font-weight: 600; }
+
+/* Auswahl: Rand in der Akzentfarbe, verbundene Kanten ebenso */
+.pm-knoten { cursor: pointer; outline: none; }
+.pm-knoten:hover .pm-form { stroke-width: 2.4; }
+.pm-knoten:focus-visible .pm-form { stroke: var(--akzent); stroke-width: 2.6; }
+.pm-knoten.aktiv .pm-form { stroke: var(--akzent); stroke-width: 3.2; filter: drop-shadow(0 0 6px var(--akzent-ring)); }
+.pm-knoten.neben .pm-form { stroke-width: 2.4; }
+.pm-ende.aktiv .pm-form { stroke-width: 4.5; }
+.pm-legende .pm-knoten, .pm-beteiligte .pm-knoten { cursor: default; }
+
+.pm-zoom { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; }
+.pm-zoom .rund-knopf { width: 34px; height: 34px; font-size: .95rem; background: var(--karte-solid); border: 1px solid var(--linie); }
+.pm-zoom .rund-knopf:hover { background: var(--fuellung-hover); }
+.pm-leiste { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.pm-zaehler { color: var(--text-leise); font-size: .9rem; font-variant-numeric: tabular-nums; text-align: center; }
+
+/* Detail rechts: wer, was, welche Tabellen, wo im Code */
+.pm-detail { border: 1px solid var(--linie); border-radius: var(--radius-feld); padding: 18px 20px; min-height: 220px; position: sticky; top: 16px; }
+.pm-art { color: var(--text-leise); font-size: .8rem; font-weight: 600; margin-bottom: 4px; }
+.pm-detail h3 { font-size: 1.15rem; font-weight: 600; letter-spacing: -.01em; margin-bottom: 10px; }
+.pm-detail p { line-height: 1.5; margin-bottom: 14px; }
+.pm-rollen { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.pm-abschnitt { margin-bottom: 12px; }
+.pm-code { display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .75rem; color: var(--text);
+    background: var(--fuellung); border-radius: 6px; padding: 2px 7px; overflow-wrap: anywhere; }
+.pm-link { margin-top: 4px; }
+.pm-zahlen { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; margin: 10px 0 16px; }
+.pm-zahlen dt { color: var(--text-leise); font-size: .8rem; font-weight: 500; }
+.pm-zahlen dd { font-size: 1.5rem; font-weight: 700; margin: 0; font-variant-numeric: tabular-nums; }
+.pm-leer { color: var(--text-leise); margin: 0; }
+.rolle-system { --rolle: var(--grau); --rolle-bg: var(--grau-bg); }
+.rolle-extern { --rolle: var(--text-leise); --rolle-bg: transparent; box-shadow: inset 0 0 0 1px var(--linie); }
+@media (max-width: 575.98px) {
+    .pm-buehne { height: clamp(340px, 58vh, 520px); }
+    .pm-leiste .btn { padding: 6px 10px; }
+}
+
+/* =====================================================================
    Fehlerseiten (app/not-found.js 404, app/error.js 500): sachlich, Code groß, Wege zurück
    ===================================================================== */
 .fehlerseite { max-width: 560px; margin: 8vh auto 0; }

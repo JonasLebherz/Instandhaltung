@@ -27,6 +27,8 @@ const SEITEN = [
   { titel: T('Mitarbeiter'), href: '/mitarbeiter', symbol: 'bi-people' },
   { titel: T('Statistik'), href: '/statistik', symbol: 'bi-bar-chart' },
   { titel: T('Datenbasis'), href: '/datenbasis', symbol: 'bi-database' },
+  { titel: T('Prozessmodelle'), href: '/prozess', symbol: 'bi-diagram-3' },
+  { titel: T('BPMN-Diagramm'), href: '/prozess?modell=bpmn', symbol: 'bi-diagram-2' },
   { titel: T('Neu anlegen'), href: '/anlegen', symbol: 'bi-plus-lg' },
   { titel: T('Vollbildmodus'), href: '/vollbild', symbol: 'bi-arrows-fullscreen' },
   { titel: T('QR-Etiketten'), href: '/qr', symbol: 'bi-qr-code' },

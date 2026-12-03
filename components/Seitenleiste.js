@@ -69,6 +69,7 @@ const BEREICHE = [
     titel: T('System'),
     seiten: [
       { pfad: '/datenbasis', text: T('Datenbasis'), symbol: 'bi-database', symbolAktiv: 'bi-database-fill' },
+      { pfad: '/prozess', text: T('Prozessmodelle'), symbol: 'bi-diagram-3', symbolAktiv: 'bi-diagram-3-fill' },
     ],
   },
 ];

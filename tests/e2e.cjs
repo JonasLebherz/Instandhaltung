@@ -41,7 +41,7 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
     '/statistik?von=2026-09-01&bis=2026-01-01', '/statistik?von=2030-01-01&bis=2030-02-01', '/statistik?standort=8', '/statistik?standort=abc',
     '/karte', '/karte?werk=ham', '/karte?werk=ham&halle=h2', '/karte?maschine=1', '/karte?werk=xyz&halle=q', '/karte?maschine=abc',
     '/karte/ham', '/karte/HAM', '/karte/ber', '/karte/ham/h2', '/karte/alb/h1?maschine=1', '/auftraege?standort=8', '/melden?standort=8',
-    '/statistik?werk=ham', '/statistik?werk=ham&halle=h2', '/statistik?maschine=5', '/statistik?werk=xyz', '/datenbasis', '/mitarbeiter', '/login', '/karte?land=us', '/karte?land=xx', '/statistik?land=cn', '/statistik?land=xx']) {
+    '/statistik?werk=ham', '/statistik?werk=ham&halle=h2', '/statistik?maschine=5', '/statistik?werk=xyz', '/datenbasis', '/prozess', '/prozess?modell=bpmn', '/prozess?modell=xyz', '/mitarbeiter', '/login', '/karte?land=us', '/karte?land=xx', '/statistik?land=cn', '/statistik?land=xx']) {
     const r = await p.goto(BASE + url, { waitUntil: 'networkidle' });
     pruefe(`GET ${url}`, r.status() === 200, r.status());
   }
@@ -368,6 +368,63 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
   pruefe('Datenbasis: manipulierter Name wird abgelehnt', boese === 404, boese);
   konsole.length = 0;   // die beiden 404 eben waren Absicht
 
+  // 15d. Prozessmodelle: EPK und BPMN zum Durchklicken, passend zu Datenbank und Code
+  await p.goto(BASE + '/prozess'); await p.waitForSelector('.pm-buehne svg'); await p.waitForTimeout(500);
+  pruefe('Prozessmodelle: Eintrag in der Seitenleiste (aktiv)', (await p.$('.leiste-link.aktiv[href="/prozess"]')) !== null);
+  const pmAnzahl = async (art) => (await p.$$(`[data-knoten].pm-${art}`)).length;
+  pruefe('Prozessmodelle: EPK mit 14 Funktionen, 19 Ereignissen, 8 XOR-Konnektoren',
+    (await pmAnzahl('funktion')) === 14 && (await pmAnzahl('ereignis')) === 19 && (await pmAnzahl('xor')) === 8, await pmAnzahl('funktion'));
+  await p.click('.pm-weiter'); await p.waitForTimeout(300);
+  pruefe('Prozessmodelle: Start wählt das Startereignis (Rolle Produktion)', (await p.textContent('.pm-detail h3')) === 'Störung an Maschine bemerkt'
+    && (await p.textContent('.pm-detail .pm-rollen')).includes('Produktion') && (await p.textContent('.pm-zaehler')).includes('Schritt 1 von 37')
+    && (await p.$('[data-knoten="E1"].aktiv')) !== null);
+  // Alle Schritte durchgehen und dabei Tabellen und Server-Aktionen sammeln
+  const pmTabellen = new Set(); const pmCode = new Set();
+  for (let i = 0; i < 36; i += 1) {
+    await p.click('.pm-weiter');
+    (await p.$$eval('.pm-detail .info-tabellen code', (z) => z.map((x) => x.textContent))).forEach((x) => pmTabellen.add(x));
+    const c = await p.$('.pm-detail .pm-code'); if (c) pmCode.add(await c.textContent());
+  }
+  pruefe('Prozessmodelle: Weiter führt in 37 Schritten bis „Störung behoben“', (await p.textContent('.pm-detail h3')) === 'Störung behoben'
+    && await p.isDisabled('.pm-weiter'));
+  const pmListe = [...pmTabellen].map((x) => `'${x}'`).join(',');
+  const pmVorhanden = Number(sql(`SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN (${pmListe})`));
+  pruefe('Prozessmodelle: alle genannten Tabellen und Views gibt es in der Datenbank', pmVorhanden === pmTabellen.size && pmTabellen.size >= 12, `${pmVorhanden}/${pmTabellen.size}`);
+  const pmAktionen = fs.readFileSync(__dirname + '/../app/aktionen.js', 'utf8');
+  const pmFunktionen = [...pmCode].map((x) => x.match(/^(\w+)\(\)/)?.[1]).filter(Boolean);
+  const pmFehlt = pmFunktionen.filter((f) => !pmAktionen.includes(`export async function ${f}(`));
+  pruefe('Prozessmodelle: alle genannten Server-Aktionen gibt es in app/aktionen.js', pmFehlt.length === 0 && pmFunktionen.length >= 4, pmFehlt.join(','));
+  const pmStatus = sql("SELECT string_agg(enumlabel, ',' ORDER BY enumsortorder) FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = 'auftragsstatus'");
+  pruefe('Prozessmodelle: Werteliste auftragsstatus wie im Modell', pmStatus === 'gemeldet,zugewiesen,in Arbeit,wartet auf Teil,erledigt', pmStatus);
+  // Vom letzten Schritt aus liegt F3 außerhalb der Bühne: erst Gesamtansicht
+  await p.click('.pm-gesamt'); await p.waitForTimeout(700);
+  await p.click('[data-knoten="F3"]'); await p.waitForTimeout(700);
+  pruefe('Prozessmodelle: Klick auf einen Schritt zeigt Code und Tabellen', (await p.textContent('.pm-detail .pm-code')).includes('meldungAnlegen()')
+    && (await p.textContent('.pm-detail .info-tabellen')).includes('stoermeldung') && (await p.textContent('.pm-zaehler')).includes('Schritt 6 von 37'));
+  await p.click('.pm-umschalter [data-modell="bpmn"]'); await p.waitForTimeout(500);
+  pruefe('Prozessmodelle: Wechsel zu BPMN behält den Schritt (Eingaben prüfen)', p.url().endsWith('/prozess?modell=bpmn')
+    && (await p.textContent('.pm-detail h3')) === 'Eingaben prüfen' && (await p.textContent('.pm-zaehler')).includes('Schritt 4 von 22')
+    && (await p.$$('.pm-bahn')).length === 4);
+  await p.click('.pm-gesamt'); await p.waitForTimeout(700);
+  await p.click('[data-knoten="T9"]'); await p.waitForTimeout(300);
+  pruefe('Prozessmodelle: BPMN-Aufgabe mit Rolle und Link zur Seite', (await p.textContent('.pm-detail h3')) === 'Ersatzteil buchen'
+    && (await p.textContent('.pm-detail .pm-rollen')).includes('Instandhaltung') && (await p.getAttribute('.pm-detail .pm-link', 'href')) === '/lager');
+  await p.click('.pm-gesamt'); await p.waitForTimeout(700);
+  await p.click('[data-knoten="LIEF"]'); await p.waitForTimeout(300);
+  pruefe('Prozessmodelle: Lieferant als eigener Pool außerhalb der App', (await p.textContent('.pm-detail')).includes('eine Schnittstelle zum Lieferanten gibt es nicht'));
+  await p.click('.pm-gesamt'); await p.waitForTimeout(700);
+  const pmVorher = await p.$eval('.pm-kamera', (g) => g.style.transform);
+  await p.click('.pm-zoom button[aria-label="Vergrößern"]'); await p.click('.pm-zoom button[aria-label="Vergrößern"]'); await p.waitForTimeout(700);
+  const pmGezoomt = await p.$eval('.pm-kamera', (g) => g.style.transform);
+  const pmEcke = await p.$eval('.pm-buehne', (el) => { const r = el.getBoundingClientRect(); return [r.x + 80, r.y + 80]; });
+  await p.mouse.move(pmEcke[0], pmEcke[1]); await p.mouse.down(); await p.mouse.move(pmEcke[0] + 120, pmEcke[1] + 60, { steps: 6 }); await p.mouse.up();
+  await p.waitForTimeout(300);
+  const pmGezogen = await p.$eval('.pm-kamera', (g) => g.style.transform);
+  pruefe('Prozessmodelle: Gesamtansicht, Zoom und Verschieben per Ziehen', (await p.textContent('.pm-detail')).includes('Kein Schritt gewählt.')
+    && pmVorher !== pmGezoomt && pmGezoomt !== pmGezogen && (await p.$('[data-knoten].aktiv')) === null, `${pmVorher} → ${pmGezoomt} → ${pmGezogen}`);
+  await p.focus('.pm-buehne'); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(300);
+  pruefe('Prozessmodelle: Pfeiltaste startet den Durchlauf', (await p.textContent('.pm-detail h3')) === 'Störung bemerkt');
+
   // 16. Dunkelmodus umschalten
   await p.click('button[aria-label^="Darstellung"]');
   await p.click('button[role=menuitemradio]:has-text("Dunkel")');
@@ -411,6 +468,11 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
   pruefe('Sprache: Fehlermeldungen vom Server auf Englisch', (await p.content()).includes('Please enter your name.'));
   await p.goto(BASE + '/statistik'); await p.waitForTimeout(1200);
   pruefe('Sprache: Statistik auf Englisch', (await p.textContent('main')).includes('Countries compared'));
+  await p.goto(BASE + '/prozess?modell=bpmn'); await p.waitForSelector('.pm-buehne svg');
+  await p.click('[data-knoten="T5"]'); await p.waitForTimeout(300);
+  pruefe('Sprache: Prozessmodelle auf Englisch', (await p.textContent('h1')) === 'Process models'
+    && (await p.textContent('.pm-detail h3')) === 'Assign technician' && (await p.textContent('.pm-bahnen')).includes('Shift lead'));
+  await p.goto(BASE + '/statistik'); await p.waitForTimeout(1000);
   await p.click('button[aria-label^="Language"]');
   await p.click('.aufklapp-menue button[lang="de"]'); await p.waitForTimeout(1500);
   pruefe('Sprache: zurück auf Deutsch', (await p.textContent('h1')) === 'Statistik' && (await p.getAttribute('html', 'lang')) === 'de');
