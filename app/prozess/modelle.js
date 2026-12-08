@@ -24,14 +24,14 @@ import { T } from '@/lib/sprache';
 /** Größe je Elementart [Breite, Höhe] in Pixeln */
 export const GROESSE = {
   // EPK
-  ereignis: [172, 46], funktion: [172, 52], xor: [32, 32], org: [120, 40], system: [124, 36], info: [124, 36],
+  ereignis: [172, 46], funktion: [172, 52], xor: [32, 32], und: [32, 32], org: [120, 40], system: [124, 36], info: [124, 36],
   // BPMN
   aufgabe: [140, 62], gateway: [44, 44], start: [34, 34], ende: [34, 34], zwischen: [34, 34],
 };
 
 /** Name der Elementart (Detailfenster, Bildschirmleser) */
 export const ART_NAME = {
-  ereignis: T('Ereignis'), funktion: T('Funktion'), xor: T('XOR-Konnektor'), org: T('Organisationseinheit'),
+  ereignis: T('Ereignis'), funktion: T('Funktion'), xor: T('XOR-Konnektor'), und: T('UND-Konnektor'), org: T('Organisationseinheit'),
   system: T('Anwendungssystem'), info: T('Informationsobjekt'),
   aufgabe: T('Aufgabe'), gateway: T('Exklusives Gateway'), start: T('Startereignis'), ende: T('Endereignis'),
   zwischen: T('Zwischenereignis (Nachricht)'), pool: T('Pool'),
@@ -275,6 +275,11 @@ export const INHALT = {
   zusammen: {
     text: T('XOR-Zusammenführung: Der Ablauf geht weiter, sobald einer der Wege hier ankommt.'),
   },
+  'und-zusammen': {
+    rollen: ['Instandhaltung', 'Schichtleitung'],
+    text: T('UND-Zusammenführung: Die Lieferung wird erst gebucht, wenn das Teil bestellt und die Lieferung eingetroffen ist.'),
+    daten: ['bestellung'],
+  },
 };
 
 /* =====================================================================
@@ -383,8 +388,11 @@ const EPK_HAUPT = [
   { id: 'E11b', art: 'ereignis', x: C2, y: 1057, text: T('Bestand reicht nicht'), k: 'bestand-nein' },
   { id: 'F13', art: 'funktion', x: C2, y: 1126, text: T('Status „wartet auf Teil“, Teil bestellen'), k: 'teil-bestellen' },
   { id: 'E13', art: 'ereignis', x: C2, y: 1195, text: T('Teil bestellt'), k: 'teil-bestellt' },
-  { id: 'F14', art: 'funktion', x: C2, y: 1264, text: T('Lieferung buchen'), k: 'lieferung-buchen' },
-  { id: 'E14', art: 'ereignis', x: C2, y: 1333, text: T('Teil im Lager'), k: 'teil-im-lager' },
+  // Auslöser von außen: Der Lieferant liefert. Gebucht wird erst, wenn beides eingetreten ist (UND).
+  { id: 'E13b', art: 'ereignis', x: C2 + 185, y: 1195, text: T('Lieferung eingetroffen'), k: 'lieferung-eingetroffen' },
+  { id: 'A1', art: 'und', x: C2, y: 1254, k: 'und-zusammen', vereinigung: true },
+  { id: 'F14', art: 'funktion', x: C2, y: 1316, text: T('Lieferung buchen'), k: 'lieferung-buchen' },
+  { id: 'E14', art: 'ereignis', x: C2, y: 1385, text: T('Teil im Lager'), k: 'teil-im-lager' },
 ];
 
 // Neben den Funktionen: wer (Organisationseinheit bzw. PitStop 01 als Anwendungssystem) und welche Daten
@@ -426,8 +434,8 @@ const EPK_KANTEN = [
   ['X3', 'E11a'], ['X3', 'E11b', 'r', 'l'],
   ['E11a', 'F12'], ['F12', 'E12'],
   ['E12', 'J2', 'l', 'l', [[906, 1254], [906, 612]]],                              // zurück zur Reparatur
-  ['E11b', 'F13'], ['F13', 'E13'], ['E13', 'F14'], ['F14', 'E14'],
-  ['E14', 'J3', 'r', 'r', [[2340, 1333], [2340, 795]]],                            // Teil erneut buchen
+  ['E11b', 'F13'], ['F13', 'E13'], ['E13', 'A1'], ['E13b', 'A1', 'u', 'r', [[C2 + 185, 1254]]], ['A1', 'F14'], ['F14', 'E14'],
+  ['E14', 'J3', 'r', 'r', [[2400, 1385], [2400, 795]]],                            // Teil erneut buchen
 ];
 
 function epkBauen() {
@@ -436,12 +444,12 @@ function epkBauen() {
   const knoten = [...EPK_HAUPT, ...neben.map((n) => n.knoten)];
   return {
     id: 'epk',
-    breite: 2380, hoehe: 1388,
+    breite: 2440, hoehe: 1440,
     knoten,
     kanten: [...kantenAus(EPK_HAUPT, EPK_KANTEN), ...neben.map((n) => n.kante)],
     // Reihenfolge für „Weiter“: Hauptweg, dann die Zweige (Zusammenführungen ausgelassen)
     reihenfolge: ['E1', 'F1', 'E1q', 'F1q', 'E2', 'F2', 'E3', 'F3', 'X1', 'E4', 'E5', 'F4', 'E5v', 'F5', 'E6', 'F6', 'E7', 'F7', 'E8', 'F8', 'X2',
-      'E9a', 'F10', 'E10', 'F11', 'X3', 'E11a', 'F12', 'E12', 'E11b', 'F13', 'E13', 'F14', 'E14',
+      'E9a', 'F10', 'E10', 'F11', 'X3', 'E11a', 'F12', 'E12', 'E11b', 'F13', 'E13', 'E13b', 'F14', 'E14',
       'E9b', 'F15', 'E15', 'F16', 'X4', 'E16', 'E17'],
     // Freie Flächen für Legende und Beteiligte
     legende: { x: 40, y: 740 },

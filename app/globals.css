@@ -3352,7 +3352,7 @@ html[data-leiste="zu"] .leiste-kbd { display: none; }
 .pm-system .pm-form { fill: var(--pm-system); stroke: var(--pm-system-rand); }
 .pm-system .pm-form-linie { stroke: var(--pm-system-rand); }
 .pm-info .pm-form { fill: var(--pm-info); stroke: var(--pm-info-rand); }
-.pm-xor .pm-form, .pm-aufgabe .pm-form, .pm-gateway .pm-form, .pm-start .pm-form, .pm-ende .pm-form,
+.pm-xor .pm-form, .pm-und .pm-form, .pm-aufgabe .pm-form, .pm-gateway .pm-form, .pm-start .pm-form, .pm-ende .pm-form,
 .pm-zwischen .pm-form, .pm-zwischen .pm-form-innen { fill: var(--pm-weiss); stroke: var(--pm-linie); }
 .pm-xor-text { fill: var(--pm-linie); font-weight: 700; letter-spacing: .02em; }
 .pm-gateway-x { stroke: var(--pm-linie); stroke-width: 2.6; stroke-linecap: round; }

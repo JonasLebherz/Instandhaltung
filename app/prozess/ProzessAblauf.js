@@ -39,7 +39,7 @@ function knotenVon(modell, id) {
 }
 
 /** Größe der kleinen Formsymbole vor den Elementen der Liste [Breite, Höhe] */
-const SYMBOL_GROESSE = { ereignis: [26, 15], funktion: [26, 15], xor: [17, 17], aufgabe: [26, 17], gateway: [18, 18], start: [16, 16], ende: [16, 16], zwischen: [16, 16] };
+const SYMBOL_GROESSE = { ereignis: [26, 15], funktion: [26, 15], xor: [17, 17], und: [17, 17], aufgabe: [26, 17], gateway: [18, 18], start: [16, 16], ende: [16, 16], zwischen: [16, 16] };
 
 /** Kleines Formsymbol vor einem Element der Liste (gleiche Form und Farbe wie im Modell) */
 function Symbol({ k }) {

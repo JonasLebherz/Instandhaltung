@@ -85,6 +85,16 @@ export function Form({ art, typ, x, y, w, h }) {
         </>
       );
     }
+    case 'und': {
+      // UND-Konnektor: Kreis mit ∧ (alle eingehenden Wege müssen eingetreten sein)
+      const r = Math.min(w, h) / 2;
+      return (
+        <>
+          <circle className="pm-form" cx={x} cy={y} r={r} />
+          <text className="pm-xor-text" x={x} y={y + r * 0.32} textAnchor="middle" fontSize={r * 1.0}>∧</text>
+        </>
+      );
+    }
     case 'org': {
       const dx = w / 2 - Math.max(8, w * 0.12);
       const dy = (h / 2) * Math.sqrt(1 - (dx / (w / 2)) ** 2);
@@ -197,12 +207,12 @@ export function Legende({ modell, t }) {
   const epk = modell.id === 'epk';
   const eintraege = epk
     ? [['ereignis', T('Ereignis')], ['funktion', T('Funktion')], ['org', T('Organisationseinheit')], ['system', T('Anwendungssystem')],
-      ['info', T('Informationsobjekt')], ['xor', T('XOR-Konnektor (entweder – oder)')], ['fluss', T('Kontrollfluss')], ['daten', T('Datenfluss (lesen bzw. schreiben)')]]
+      ['info', T('Informationsobjekt')], ['xor', T('XOR-Konnektor (entweder – oder)')], ['und', T('UND-Konnektor (beides)')], ['fluss', T('Kontrollfluss')], ['daten', T('Datenfluss (lesen bzw. schreiben)')]]
     : [['start', T('Startereignis')], ['zwischen', T('Zwischenereignis (Nachricht)')], ['ende', T('Endereignis')], ['benutzer', T('Benutzeraufgabe')],
       ['service', T('Serviceaufgabe')], ['senden', T('Sendeaufgabe')], ['gateway', T('Exklusives Gateway')], ['fluss', T('Sequenzfluss')], ['nachricht', T('Nachrichtenfluss')]];
   const { x, y } = modell.legende;
   const breite = epk ? 540 : modell.breite - 2 * x;
-  const hoehe = epk ? 210 : 44;
+  const hoehe = epk ? 250 : 44;
   return (
     <g className="pm-legende" transform={`translate(${x},${y})`} aria-hidden="true">
       <rect className="pm-feld" width={breite} height={hoehe} rx={10} />
@@ -223,7 +233,7 @@ export function Legende({ modell, t }) {
         } else if (['benutzer', 'service', 'senden'].includes(art)) {
           form = <g className="pm-knoten pm-aufgabe"><Form art="aufgabe" typ={art} x={mitte} y={sy} w={56} h={30} /></g>;
         } else {
-          const [w, h] = { ereignis: [58, 24], funktion: [58, 24], org: [58, 24], system: [58, 24], info: [58, 24], xor: [24, 24],
+          const [w, h] = { ereignis: [58, 24], funktion: [58, 24], org: [58, 24], system: [58, 24], info: [58, 24], xor: [24, 24], und: [24, 24],
             start: [24, 24], ende: [24, 24], zwischen: [24, 24], gateway: [28, 28] }[art];
           form = <g className={`pm-knoten pm-${art}`}><Form art={art} x={mitte} y={sy} w={w} h={h} /></g>;
         }

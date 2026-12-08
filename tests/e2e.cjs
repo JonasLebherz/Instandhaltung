@@ -372,12 +372,12 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
   await p.goto(BASE + '/prozess'); await p.waitForSelector('.pm-buehne svg'); await p.waitForTimeout(500);
   pruefe('Prozessmodelle: Eintrag in der Seitenleiste (aktiv)', (await p.$('.leiste-link.aktiv[href="/prozess"]')) !== null);
   const pmAnzahl = async (art) => (await p.$$(`[data-knoten].pm-${art}`)).length;
-  pruefe('Prozessmodelle: EPK mit 16 Funktionen, 21 Ereignissen, 9 XOR-Konnektoren (Meldeweg Webseite oder QR-Code)',
-    (await pmAnzahl('funktion')) === 16 && (await pmAnzahl('ereignis')) === 21 && (await pmAnzahl('xor')) === 9
+  pruefe('Prozessmodelle: EPK mit 16 Funktionen, 22 Ereignissen, 9 XOR- und 1 UND-Konnektor (Meldeweg Webseite oder QR-Code)',
+    (await pmAnzahl('funktion')) === 16 && (await pmAnzahl('ereignis')) === 22 && (await pmAnzahl('xor')) === 9 && (await pmAnzahl('und')) === 1
     && (await p.$('[data-knoten="F1q"]')) !== null, await pmAnzahl('funktion'));
   await p.click('.pm-weiter'); await p.waitForTimeout(300);
   pruefe('Prozessmodelle: Start wählt das Startereignis (Rolle Produktion)', (await p.textContent('.pm-detail h3')) === 'Störung bemerkt am Arbeitsplatz'
-    && (await p.textContent('.pm-detail .pm-rollen')).includes('Produktion') && (await p.textContent('.pm-zaehler')).includes('Schritt 1 von 41')
+    && (await p.textContent('.pm-detail .pm-rollen')).includes('Produktion') && (await p.textContent('.pm-zaehler')).includes('Schritt 1 von 42')
     && (await p.$('[data-knoten="E1"].aktiv')) !== null);
   // Alle Schritte durchgehen und dabei Tabellen und Server-Aktionen sammeln
   const pmTabellen = new Set(); const pmCode = new Set();
@@ -404,7 +404,7 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
   await p.click('.pm-gesamt'); await p.waitForTimeout(700);
   await p.click('[data-knoten="F3"]'); await p.waitForTimeout(700);
   pruefe('Prozessmodelle: Klick auf einen Schritt zeigt Code und Tabellen', (await p.textContent('.pm-detail .pm-code')).includes('meldungAnlegen()')
-    && (await p.textContent('.pm-detail .info-tabellen')).includes('stoermeldung') && (await p.textContent('.pm-zaehler')).includes('Schritt 8 von 41'));
+    && (await p.textContent('.pm-detail .info-tabellen')).includes('stoermeldung') && (await p.textContent('.pm-zaehler')).includes('Schritt 8 von 42'));
   await p.click('.pm-umschalter [data-modell="bpmn"]'); await p.waitForTimeout(500);
   pruefe('Prozessmodelle: Wechsel zu BPMN behält den Schritt (Eingaben prüfen)', p.url().endsWith('/prozess?modell=bpmn')
     && (await p.textContent('.pm-detail h3')) === 'Eingaben prüfen' && (await p.textContent('.pm-zaehler')).includes('Schritt 6 von 25')

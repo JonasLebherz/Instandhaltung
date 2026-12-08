@@ -102,7 +102,7 @@ export const SZENEN = [
     titel: T('Teil fehlt: bestellen'),
     text: T('Reicht der Bestand nicht, wird nichts abgebucht: Der Auftrag wartet auf das Teil, eine Bestellung entsteht. Kommt die Lieferung, wird sie im Lager gebucht – danach geht die Buchung erneut.'),
     rollen: ['System', 'Lieferant', 'Instandhaltung'], daten: ['bestellung', 'wartungsauftrag', 'lagerbestand'],
-    epk: ['E11b', 'F13', 'E13', 'F14', 'E14'], bpmn: ['T11', 'LIEF', 'C1', 'T13'],
+    epk: ['E11b', 'F13', 'E13', 'E13b', 'A1', 'F14', 'E14'], bpmn: ['T11', 'LIEF', 'C1', 'T13'],
   },
   {
     id: 'abschliessen', dauer: 7500,
