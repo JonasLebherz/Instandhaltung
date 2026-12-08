@@ -381,12 +381,12 @@ const pruefe = (name, ok, info = '') => { console.log((ok ? 'OK   ' : 'FEHL ') +
     && (await p.$('[data-knoten="E1"].aktiv')) !== null);
   // Alle Schritte durchgehen und dabei Tabellen und Server-Aktionen sammeln
   const pmTabellen = new Set(); const pmCode = new Set();
-  for (let i = 0; i < 40; i += 1) {
+  for (let i = 0; i < 41; i += 1) {
     await p.click('.pm-weiter');
     (await p.$$eval('.pm-detail .info-tabellen code', (z) => z.map((x) => x.textContent))).forEach((x) => pmTabellen.add(x));
     const c = await p.$('.pm-detail .pm-code'); if (c) pmCode.add(await c.textContent());
   }
-  pruefe('Prozessmodelle: Weiter führt in 41 Schritten bis „Störung behoben“', (await p.textContent('.pm-detail h3')) === 'Störung behoben'
+  pruefe('Prozessmodelle: Weiter führt in 42 Schritten bis „Störung behoben“', (await p.textContent('.pm-detail h3')) === 'Störung behoben'
     && await p.isDisabled('.pm-weiter'));
   const pmListe = [...pmTabellen].map((x) => `'${x}'`).join(',');
   const pmVorhanden = Number(sql(`SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN (${pmListe})`));
